@@ -93,10 +93,10 @@ export default function ProductDetailPage() {
   }, [productId, selectedRatingFilter]);
 
   const checkWishlistStatus = useCallback(async () => {
-    if (!isAuthenticated || !productId) return;
+    if (!productId) return;
     const status = await wishlistApi.checkWishlist(productId);
     setIsWishlisted(status);
-  }, [isAuthenticated, productId]);
+  }, [productId]);
 
   useEffect(() => {
     loadProduct();
@@ -104,21 +104,24 @@ export default function ProductDetailPage() {
     checkWishlistStatus();
   }, [loadProduct, loadReviews, checkWishlistStatus]);
 
-  // Wishlist Toggle
+  // Wishlist Toggle (hỗ trợ cả khách và người dùng đăng nhập)
   const handleToggleWishlist = async () => {
-    if (!isAuthenticated) {
-      toast.info('Vui lòng đăng nhập để lưu sản phẩm vào yêu thích!');
-      router.push(`/login?redirect=/products/${productId}`);
-      return;
-    }
-
     try {
       if (isWishlisted) {
         await wishlistApi.removeFromWishlist(productId);
         setIsWishlisted(false);
         toast.success('Đã xóa khỏi danh sách yêu thích');
       } else {
-        await wishlistApi.addToWishlist(productId);
+        await wishlistApi.addToWishlist(productId, {
+          name: product?.name,
+          slug: product?.slug,
+          basePrice: product?.basePrice,
+          discountPrice: product?.discountPrice,
+          primaryImageUrl: product?.primaryImageUrl,
+          categoryName: product?.category?.name,
+          brandName: product?.brand?.name,
+          inStock: (product?.totalStock ?? 0) > 0,
+        });
         setIsWishlisted(true);
         toast.success('Đã thêm vào danh sách yêu thích!');
       }

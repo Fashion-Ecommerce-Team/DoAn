@@ -16,10 +16,6 @@ export default function WishlistPage() {
   const [totalElements, setTotalElements] = useState<number>(0);
 
   const loadWishlist = useCallback(async () => {
-    if (!isAuthenticated) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     try {
       const data = await wishlistApi.getWishlist(0, 50);
@@ -30,7 +26,7 @@ export default function WishlistPage() {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, []);
 
   useEffect(() => {
     loadWishlist();
@@ -51,36 +47,6 @@ export default function WishlistPage() {
     if (!price) return '0₫';
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
   };
-
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center py-20 px-4 text-center bg-white">
-        <div className="w-16 h-16 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400 mb-4">
-          <Heart size={28} />
-        </div>
-        <h1 className="text-xl font-bold uppercase tracking-wider text-neutral-900">
-          Danh Sách Yêu Thích Của Bạn
-        </h1>
-        <p className="text-xs text-neutral-500 mt-2 max-w-sm">
-          Đăng nhập vào tài khoản SEEME® để lưu trữ và quản lý các thiết kế bạn yêu thích trên mọi thiết bị.
-        </p>
-        <div className="mt-6 flex items-center gap-3">
-          <Link
-            href="/login?redirect=/wishlist"
-            className="px-6 py-3 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-xs hover:bg-neutral-800 transition-colors"
-          >
-            Đăng Nhập Ngay
-          </Link>
-          <Link
-            href="/products"
-            className="px-6 py-3 border border-neutral-300 text-xs font-bold uppercase tracking-wider rounded-xs hover:border-black transition-colors"
-          >
-            Xem Cửa Hàng
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -115,6 +81,23 @@ export default function WishlistPage() {
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+        {/* Guest Sync Banner */}
+        {!isAuthenticated && (
+          <div className="mb-8 p-4 bg-neutral-50 border border-neutral-200 rounded-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-neutral-700">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span>
+                Danh sách yêu thích đang được lưu trên trình duyệt của bạn. Hãy <strong>đăng nhập</strong> để đồng bộ và lưu vĩnh viễn trên mọi thiết bị.
+              </span>
+            </div>
+            <Link
+              href="/login?redirect=/wishlist"
+              className="px-4 py-2 bg-black text-white font-bold uppercase tracking-wider text-[11px] rounded-xs hover:bg-neutral-800 transition-colors shrink-0 text-center"
+            >
+              Đăng nhập đồng bộ
+            </Link>
+          </div>
+        )}
         {loading ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {[...Array(4)].map((_, i) => (
