@@ -19,7 +19,6 @@ import {
   Plus, 
   Minus, 
   Check, 
-  Sparkles, 
   ShoppingBag,
   Send,
   MessageSquare,
@@ -850,24 +849,6 @@ export default function ProductDetailPage() {
                         <p className="text-xs text-neutral-700 leading-relaxed pl-10">
                           {review.comment}
                         </p>
-
-                        {/* AI Sentiment Badge */}
-                        {review.sentimentLabel && (
-                          <div className="pl-10 pt-1">
-                            <span
-                              className={`inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-xs ${
-                                review.sentimentLabel === 'POSITIVE'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : review.sentimentLabel === 'NEGATIVE'
-                                  ? 'bg-red-50 text-red-700 border border-red-200'
-                                  : 'bg-neutral-100 text-neutral-600'
-                              }`}
-                            >
-                              <Sparkles size={10} />
-                              Cảm xúc: {review.sentimentLabel}
-                            </span>
-                          </div>
-                        )}
                       </div>
                     ))}
                   </div>

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Heart, Sparkles } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import { ProductSummary } from '@/features/shop/types/product.types';
 import { wishlistApi } from '@/features/shop/services/wishlist.api';
 import { toast } from 'sonner';
@@ -121,8 +121,8 @@ export default function ProductCard({
             </span>
           )}
           {product.similarityScore && (
-            <span className="bg-neutral-900/90 text-amber-300 text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded-xs flex items-center gap-1">
-              <Sparkles size={9} /> AI Match {Math.round(product.similarityScore * 100)}%
+            <span className="bg-neutral-900/90 text-white text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded-xs">
+              Độ phù hợp: {Math.round(product.similarityScore * 100)}%
             </span>
           )}
         </div>
