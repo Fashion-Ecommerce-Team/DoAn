@@ -21,17 +21,12 @@ plt.rcParams['axes.unicode_minus'] = False
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(SCRIPT_DIR, "data")
 RESULTS_PATH = os.path.join(DATA_DIR, "evaluation_results.json")
-CACHE_EMBEDS = os.path.join(DATA_DIR, "test_embeddings.npz")
 REPORTS_DIR = os.path.join(SCRIPT_DIR, "reports")
 ARTIFACTS_DIR = r"C:\Users\msi\.gemini\antigravity\brain\0f2ace13-f22f-44cb-82c1-41b56a759e7b"
 
 def plot_retrieval_comparison(results):
     summary = results["benchmark_summary"]
-    methods = [
-        "Văn bản (Text Search)",
-        "Hình ảnh (Image Search)",
-        "Kết hợp (Hybrid: Ảnh + Chữ)"
-    ]
+    methods = list(summary.keys())
 
     metrics = ['Recall@1 (Top-1)', 'Recall@5 (Hàng đầu)', 'Recall@10 (Trang đầu)', 'MRR (x100)']
     
@@ -95,11 +90,7 @@ def plot_retrieval_comparison(results):
 
 def plot_category_benchmark(results):
     summary = results["benchmark_summary"]
-    methods = [
-        "Văn bản (Text Search)",
-        "Hình ảnh (Image Search)",
-        "Kết hợp (Hybrid: Ảnh + Chữ)"
-    ]
+    methods = list(summary.keys())
     categories = ["Apparel", "Footwear", "Accessories"]
     cat_vn = ["Trang phục\n(Apparel - 275 mẫu)", "Giày dép\n(Footwear - 125 mẫu)", "Phụ kiện\n(Accessories - 100 mẫu)"]
 
@@ -114,8 +105,8 @@ def plot_category_benchmark(results):
     fig.patch.set_facecolor('#ffffff')
     ax.set_facecolor('#f8fafc')
 
-    r1 = ax.bar(x - width, text_r1, width, label='Văn bản (Text)', color='#3b82f6', edgecolor='#1d4ed8')
-    r2 = ax.bar(x, img_r1, width, label='Hình ảnh (Image)', color='#94a3b8', edgecolor='#64748b')
+    r1 = ax.bar(x - width, text_r1, width, label='Văn bản (Text Search)', color='#3b82f6', edgecolor='#1d4ed8')
+    r2 = ax.bar(x, img_r1, width, label='Hình ảnh (Image Search)', color='#94a3b8', edgecolor='#64748b')
     r3 = ax.bar(x + width, hyb_r1, width, label='Kết hợp (Hybrid Search)', color='#10b981', edgecolor='#047857')
 
     ax.set_ylabel('Recall@1 / Top-1 Accuracy (%)', fontsize=12, fontweight='bold', color='#1e293b')
