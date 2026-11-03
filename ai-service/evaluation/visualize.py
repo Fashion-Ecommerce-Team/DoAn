@@ -266,6 +266,11 @@ def main():
             print(f" -> Đã đồng bộ sang Artifacts: {dest}")
 
     print("=== HOÀN TẤT TRỰC QUAN HÓA ===")
+    print(f"Các biểu đồ được lưu tại: {REPORTS_DIR}")
+    
+    if "--open" in sys.argv or "-o" in sys.argv:
+        print("Đang mở thư mục reports trong Windows Explorer...")
+        os.system(f'explorer.exe "{REPORTS_DIR}"')
 
 if __name__ == "__main__":
     main()
