@@ -1,439 +1,110 @@
 {
-  "model_name": "patrickjohncyh/fashion-clip",
-  "sample_size": 500,
-  "classes": [
-    "Apparel",
-    "Footwear",
-    "Accessories"
-  ],
-  "single_modality": {
-    "text_to_image": {
-      "Recall@1": 0.606,
-      "Precision@1": 0.606,
-      "F1@1": 0.606,
-      "Recall@5": 0.918,
-      "Precision@5": 0.1836,
-      "F1@5": 0.306,
-      "Recall@10": 0.974,
-      "Precision@10": 0.0974,
-      "F1@10": 0.1771,
-      "Recall@20": 0.996,
-      "Precision@20": 0.0498,
-      "F1@20": 0.0949,
-      "Accuracy@1": 0.606,
-      "MRR": 0.7362
+  "Tìm kiếm bằng Văn bản (Text Search)": {
+    "overall": {
+      "accuracy": 60.6,
+      "precision": 60.6,
+      "recall": 60.6,
+      "f1_score": 60.6,
+      "correct_samples": 303,
+      "total_samples": 500
     },
-    "image_to_text": {
-      "Recall@1": 0.634,
-      "Precision@1": 0.634,
-      "F1@1": 0.634,
-      "Recall@5": 0.92,
-      "Precision@5": 0.184,
-      "F1@5": 0.3067,
-      "Recall@10": 0.964,
-      "Precision@10": 0.0964,
-      "F1@10": 0.1753,
-      "Recall@20": 0.992,
-      "Precision@20": 0.0496,
-      "F1@20": 0.0945,
-      "Accuracy@1": 0.634,
-      "MRR": 0.7538
+    "by_category": {
+      "Apparel": {
+        "accuracy": 58.91,
+        "precision": 58.91,
+        "recall": 58.91,
+        "f1_score": 58.91,
+        "correct_samples": 162,
+        "total_samples": 275
+      },
+      "Footwear": {
+        "accuracy": 61.6,
+        "precision": 61.6,
+        "recall": 61.6,
+        "f1_score": 61.6,
+        "correct_samples": 77,
+        "total_samples": 125
+      },
+      "Accessories": {
+        "accuracy": 64.0,
+        "precision": 64.0,
+        "recall": 64.0,
+        "f1_score": 64.0,
+        "correct_samples": 64,
+        "total_samples": 100
+      }
     }
   },
-  "hybrid_search": {
-    "default_alpha": 0.6,
-    "hybrid_at_default": {
-      "Recall@1": 0.848,
-      "Precision@1": 0.848,
-      "F1@1": 0.848,
-      "Recall@5": 0.984,
-      "Precision@5": 0.1968,
-      "F1@5": 0.328,
-      "Recall@10": 0.996,
-      "Precision@10": 0.0996,
-      "F1@10": 0.1811,
-      "Recall@20": 1.0,
-      "Precision@20": 0.05,
-      "F1@20": 0.0952,
-      "Accuracy@1": 0.848,
-      "MRR": 0.9073
-    },
-    "image_only": {
-      "Recall@1": 0.414,
-      "Precision@1": 0.414,
-      "F1@1": 0.414,
-      "Recall@5": 0.68,
-      "Precision@5": 0.136,
-      "F1@5": 0.2267,
-      "Recall@10": 0.786,
-      "Precision@10": 0.0786,
-      "F1@10": 0.1429,
-      "Recall@20": 0.862,
-      "Precision@20": 0.0431,
-      "F1@20": 0.0821,
-      "Accuracy@1": 0.414,
-      "MRR": 0.5388
-    },
-    "category_consistency": {
-      "accuracy": 1.0,
-      "macro_precision": 1.0,
-      "macro_recall": 1.0,
-      "macro_f1": 1.0,
-      "weighted_f1": 1.0,
-      "by_category": {
-        "Apparel": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 275
-        },
-        "Footwear": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 125
-        },
-        "Accessories": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 100
-        }
-      },
-      "confusion_matrix": [
-        [
-          275,
-          0,
-          0
-        ],
-        [
-          0,
-          125,
-          0
-        ],
-        [
-          0,
-          0,
-          100
-        ]
-      ]
+  "Tìm kiếm bằng Hình ảnh (Image Search)": {
+    "overall": {
+      "accuracy": 41.4,
+      "precision": 41.4,
+      "recall": 41.4,
+      "f1_score": 41.4,
+      "correct_samples": 207,
+      "total_samples": 500
     },
     "by_category": {
       "Apparel": {
-        "Recall@1": 0.8218,
-        "Precision@1": 0.8218,
-        "F1@1": 0.8218,
-        "Recall@5": 0.9782,
-        "Precision@5": 0.1956,
-        "F1@5": 0.326,
-        "Recall@10": 0.9927,
-        "Precision@10": 0.0993,
-        "F1@10": 0.1805,
-        "Accuracy@1": 0.8218,
-        "MRR": 0.8891,
-        "count": 275
+        "accuracy": 37.82,
+        "precision": 37.82,
+        "recall": 37.82,
+        "f1_score": 37.82,
+        "correct_samples": 104,
+        "total_samples": 275
       },
       "Footwear": {
-        "Recall@1": 0.912,
-        "Precision@1": 0.912,
-        "F1@1": 0.912,
-        "Recall@5": 1.0,
-        "Precision@5": 0.2,
-        "F1@5": 0.3333,
-        "Recall@10": 1.0,
-        "Precision@10": 0.1,
-        "F1@10": 0.1818,
-        "Accuracy@1": 0.912,
-        "MRR": 0.9516,
-        "count": 125
+        "accuracy": 45.6,
+        "precision": 45.6,
+        "recall": 45.6,
+        "f1_score": 45.6,
+        "correct_samples": 57,
+        "total_samples": 125
       },
       "Accessories": {
-        "Recall@1": 0.84,
-        "Precision@1": 0.84,
-        "F1@1": 0.84,
-        "Recall@5": 0.98,
-        "Precision@5": 0.196,
-        "F1@5": 0.3267,
-        "Recall@10": 1.0,
-        "Precision@10": 0.1,
-        "F1@10": 0.1818,
-        "Accuracy@1": 0.84,
-        "MRR": 0.9021,
-        "count": 100
+        "accuracy": 46.0,
+        "precision": 46.0,
+        "recall": 46.0,
+        "f1_score": 46.0,
+        "correct_samples": 46,
+        "total_samples": 100
       }
-    },
-    "alpha_sensitivity": [
-      {
-        "alpha": 0.0,
-        "accuracy_1": 0.606,
-        "precision_1": 0.606,
-        "recall_1": 0.606,
-        "f1_1": 0.606,
-        "recall_5": 0.918,
-        "f1_5": 0.306,
-        "recall_10": 0.974,
-        "mrr": 0.7362
-      },
-      {
-        "alpha": 0.1,
-        "accuracy_1": 0.648,
-        "precision_1": 0.648,
-        "recall_1": 0.648,
-        "f1_1": 0.648,
-        "recall_5": 0.928,
-        "f1_5": 0.3093,
-        "recall_10": 0.98,
-        "mrr": 0.7682
-      },
-      {
-        "alpha": 0.2,
-        "accuracy_1": 0.694,
-        "precision_1": 0.694,
-        "recall_1": 0.694,
-        "f1_1": 0.694,
-        "recall_5": 0.96,
-        "f1_5": 0.32,
-        "recall_10": 0.984,
-        "mrr": 0.8036
-      },
-      {
-        "alpha": 0.3,
-        "accuracy_1": 0.744,
-        "precision_1": 0.744,
-        "recall_1": 0.744,
-        "f1_1": 0.744,
-        "recall_5": 0.976,
-        "f1_5": 0.3253,
-        "recall_10": 0.992,
-        "mrr": 0.8425
-      },
-      {
-        "alpha": 0.4,
-        "accuracy_1": 0.788,
-        "precision_1": 0.788,
-        "recall_1": 0.788,
-        "f1_1": 0.788,
-        "recall_5": 0.978,
-        "f1_5": 0.326,
-        "recall_10": 0.994,
-        "mrr": 0.8705
-      },
-      {
-        "alpha": 0.5,
-        "accuracy_1": 0.834,
-        "precision_1": 0.834,
-        "recall_1": 0.834,
-        "f1_1": 0.834,
-        "recall_5": 0.984,
-        "f1_5": 0.328,
-        "recall_10": 0.996,
-        "mrr": 0.8986
-      },
-      {
-        "alpha": 0.6,
-        "accuracy_1": 0.848,
-        "precision_1": 0.848,
-        "recall_1": 0.848,
-        "f1_1": 0.848,
-        "recall_5": 0.984,
-        "f1_5": 0.328,
-        "recall_10": 0.996,
-        "mrr": 0.9073
-      },
-      {
-        "alpha": 0.7,
-        "accuracy_1": 0.81,
-        "precision_1": 0.81,
-        "recall_1": 0.81,
-        "f1_1": 0.81,
-        "recall_5": 0.97,
-        "f1_5": 0.3233,
-        "recall_10": 0.99,
-        "mrr": 0.8824
-      },
-      {
-        "alpha": 0.8,
-        "accuracy_1": 0.75,
-        "precision_1": 0.75,
-        "recall_1": 0.75,
-        "f1_1": 0.75,
-        "recall_5": 0.95,
-        "f1_5": 0.3167,
-        "recall_10": 0.978,
-        "mrr": 0.8354
-      },
-      {
-        "alpha": 0.9,
-        "accuracy_1": 0.61,
-        "precision_1": 0.61,
-        "recall_1": 0.61,
-        "f1_1": 0.61,
-        "recall_5": 0.86,
-        "f1_5": 0.2867,
-        "recall_10": 0.916,
-        "mrr": 0.721
-      },
-      {
-        "alpha": 1.0,
-        "accuracy_1": 0.414,
-        "precision_1": 0.414,
-        "recall_1": 0.414,
-        "f1_1": 0.414,
-        "recall_5": 0.68,
-        "f1_5": 0.2267,
-        "recall_10": 0.786,
-        "mrr": 0.5388
-      }
-    ]
+    }
   },
-  "zero_shot_classification": {
-    "accuracy": 0.966,
-    "macro_precision": 0.9789,
-    "macro_recall": 0.9468,
-    "macro_f1": 0.9609,
-    "weighted_precision": 0.9676,
-    "weighted_recall": 0.966,
-    "weighted_f1": 0.9654,
+  "Tìm kiếm Kết hợp (Hybrid: Ảnh + Chữ)": {
+    "overall": {
+      "accuracy": 84.8,
+      "precision": 84.8,
+      "recall": 84.8,
+      "f1_score": 84.8,
+      "correct_samples": 424,
+      "total_samples": 500
+    },
     "by_category": {
       "Apparel": {
-        "precision": 0.9448,
-        "recall": 0.9964,
-        "f1_score": 0.9699,
-        "support": 275
+        "accuracy": 82.18,
+        "precision": 82.18,
+        "recall": 82.18,
+        "f1_score": 82.18,
+        "correct_samples": 226,
+        "total_samples": 275
       },
       "Footwear": {
-        "precision": 0.9919,
-        "recall": 0.984,
-        "f1_score": 0.988,
-        "support": 125
+        "accuracy": 91.2,
+        "precision": 91.2,
+        "recall": 91.2,
+        "f1_score": 91.2,
+        "correct_samples": 114,
+        "total_samples": 125
       },
       "Accessories": {
-        "precision": 1.0,
-        "recall": 0.86,
-        "f1_score": 0.9247,
-        "support": 100
+        "accuracy": 84.0,
+        "precision": 84.0,
+        "recall": 84.0,
+        "f1_score": 84.0,
+        "correct_samples": 84,
+        "total_samples": 100
       }
-    },
-    "confusion_matrix": [
-      [
-        274,
-        1,
-        0
-      ],
-      [
-        2,
-        123,
-        0
-      ],
-      [
-        14,
-        0,
-        86
-      ]
-    ],
-    "classes": [
-      "Apparel",
-      "Footwear",
-      "Accessories"
-    ]
-  },
-  "category_consistency": {
-    "text_to_image": {
-      "accuracy": 1.0,
-      "macro_precision": 1.0,
-      "macro_recall": 1.0,
-      "macro_f1": 1.0,
-      "weighted_f1": 1.0,
-      "by_category": {
-        "Apparel": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 275
-        },
-        "Footwear": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 125
-        },
-        "Accessories": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 100
-        }
-      },
-      "confusion_matrix": [
-        [
-          275,
-          0,
-          0
-        ],
-        [
-          0,
-          125,
-          0
-        ],
-        [
-          0,
-          0,
-          100
-        ]
-      ]
-    },
-    "hybrid": {
-      "accuracy": 1.0,
-      "macro_precision": 1.0,
-      "macro_recall": 1.0,
-      "macro_f1": 1.0,
-      "weighted_f1": 1.0,
-      "by_category": {
-        "Apparel": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 275
-        },
-        "Footwear": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 125
-        },
-        "Accessories": {
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1_score": 1.0,
-          "support": 100
-        }
-      },
-      "confusion_matrix": [
-        [
-          275,
-          0,
-          0
-        ],
-        [
-          0,
-          125,
-          0
-        ],
-        [
-          0,
-          0,
-          100
-        ]
-      ]
     }
   }
 }
