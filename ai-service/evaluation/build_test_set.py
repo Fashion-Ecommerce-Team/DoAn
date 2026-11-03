@@ -14,7 +14,7 @@ IMAGES_CSV = os.path.join(DATA_DIR, "images.csv")
 IMAGES_DIR = os.path.join(DATA_DIR, "test_images")
 TEST_JSON_PATH = os.path.join(DATA_DIR, "test_dataset.json")
 
-SAMPLE_SIZE = 500  # 500 sản phẩm test chuẩn cho ĐATN
+SAMPLE_SIZE = 500  
 
 def download_image(item):
     filename = item["filename"]
@@ -39,26 +39,21 @@ def build_test_set():
     print(f"=== BẮT ĐẦU TẠO TẬP DỮ LIỆU TEST TỪ DATA.ZIP (MẪU {SAMPLE_SIZE} SẢN PHẨM) ===")
     os.makedirs(IMAGES_DIR, exist_ok=True)
 
-    # 1. Đọc và làm sạch styles.csv & images.csv
     print("1. Đang nạp styles.csv và images.csv...")
     df_styles = pd.read_csv(STYLES_CSV, on_bad_lines='skip')
     df_images = pd.read_csv(IMAGES_CSV, on_bad_lines='skip')
 
-    # Trích xuất ID từ filename ('15970.jpg' -> 15970)
     df_images['id'] = df_images['filename'].str.replace('.jpg', '', regex=False).astype(int, errors='ignore')
 
-    # Kết hợp hai bảng theo ID sản phẩm
     df = pd.merge(df_styles, df_images, on='id', how='inner')
     df = df.dropna(subset=['productDisplayName', 'link', 'masterCategory', 'articleType'])
 
-    # Lọc chỉ lấy các danh mục thời trang chính (Bỏ Personal Care, Free Items)
     valid_categories = ['Apparel', 'Footwear', 'Accessories']
     df = df[df['masterCategory'].isin(valid_categories)]
 
     print(f"Tổng số sản phẩm thời trang hợp lệ: {len(df)}")
 
-    # 2. Phân tầng lấy mẫu (Stratified Sampling) theo danh mục để phân bố đồng đều
-    # Tỷ lệ: Apparel ~ 55% (275 sp), Footwear ~ 25% (125 sp), Accessories ~ 20% (100 sp)
+
     samples_per_cat = {
         'Apparel': int(SAMPLE_SIZE * 0.55),
         'Footwear': int(SAMPLE_SIZE * 0.25),
@@ -77,7 +72,6 @@ def build_test_set():
     print(f"2. Đã chọn {len(sample_df)} sản phẩm mẫu trải đều các phân loại:")
     print(sample_df['masterCategory'].value_counts().to_string())
 
-    # 3. Tải ảnh đồng thời (Multi-threaded download)
     print(f"\n3. Đang tải {len(sample_df)} ảnh về thư mục cục bộ {IMAGES_DIR}...")
     items = sample_df.to_dict(orient="records")
     valid_items = []
@@ -90,7 +84,6 @@ def build_test_set():
             prod_id, local_path, success = future.result()
             if success:
                 item["local_image_path"] = f"data/test_images/{item['filename']}"
-                # Tạo truy vấn văn bản phong phú
                 item["search_query_title"] = item["productDisplayName"]
                 item["search_query_attribute"] = f"{item.get('baseColour', '')} {item.get('gender', '')} {item.get('articleType', '')}".strip()
                 valid_items.append(item)
@@ -100,7 +93,6 @@ def build_test_set():
 
     print(f"\nTổng số mẫu hợp lệ có đầy đủ ảnh và thông tin: {len(valid_items)}")
 
-    # 4. Lưu tập test ra file test_dataset.json
     with open(TEST_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(valid_items, f, ensure_ascii=False, indent=2)
 

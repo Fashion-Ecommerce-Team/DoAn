@@ -2,7 +2,6 @@ import zipfile
 import os
 import sys
 
-# Đảm bảo UTF-8 console output
 if sys.stdout.encoding != 'utf-8':
     sys.stdout.reconfigure(encoding='utf-8')
 

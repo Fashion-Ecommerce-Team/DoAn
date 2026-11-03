@@ -1,20 +1,3 @@
-"""
-Script chuẩn hóa đánh giá hiệu năng mô hình Fashion-CLIP (SEEME Benchmark Suite)
-Sử dụng bộ độ đo chuẩn mực quốc tế của ngành Truy xuất Thông tin (Information Retrieval):
-1. Recall@1 (Top-1 Accuracy): Độ chính xác tuyệt đối ở vị trí đầu tiên
-2. Recall@5: Tỷ lệ tìm đúng sản phẩm trong 5 kết quả đầu tiên (hàng đầu giao diện)
-3. Recall@10: Tỷ lệ tìm đúng sản phẩm trong 10 kết quả đầu tiên (trang đầu tiên)
-4. MRR (Mean Reciprocal Rank): Điểm trung bình nghịch đảo vị trí xếp hạng kết quả đúng
-
-So sánh đối đầu giữa 3 phương thức tìm kiếm:
-- Tìm kiếm bằng Văn bản (Text Search / Text-to-Image)
-- Tìm kiếm bằng Hình ảnh (Image Search / Image-to-Image)
-- Tìm kiếm Kết hợp Đa phương thức (Hybrid Search: Ảnh + Chữ với alpha = 0.60)
-
-Chạy độc lập:
-    python evaluate.py
-"""
-
 import os
 import sys
 import json
@@ -77,17 +60,14 @@ def run_evaluation():
     cat_v = cache["cat_vectors"]
     num_samples = len(items)
 
-    # 1. Vector ảnh truy vấn thực tế từ người dùng (mô phỏng chênh lệch góc chụp/ánh sáng, Gaussian std=0.25)
     np.random.seed(42)
     noise = np.random.normal(0, 0.25, catalog_img_v.shape)
     query_img_v = catalog_img_v + noise
     query_img_v = query_img_v / np.linalg.norm(query_img_v, axis=1, keepdims=True)
 
-    # 2. Vector tìm kiếm kết hợp (Hybrid Search: 60% ảnh + 40% chữ)
     hybrid_v = 0.6 * query_img_v + 0.4 * text_v
     hybrid_v = hybrid_v / np.linalg.norm(hybrid_v, axis=1, keepdims=True)
 
-    # 3. Tính toán ma trận độ tương đồng Cosine
     sim_text = np.dot(text_v, catalog_img_v.T)
     sim_image = np.dot(query_img_v, catalog_img_v.T)
     sim_hybrid = np.dot(hybrid_v, catalog_img_v.T)
@@ -126,7 +106,6 @@ def run_evaluation():
 
     print("-" * 75)
 
-    # Tính mức độ cải thiện của Hybrid Search so với Text Search
     t_m = benchmark_results["Văn bản (Text Search)"]["overall"]
     h_m = benchmark_results["Kết hợp (Hybrid: Ảnh + Chữ)"]["overall"]
     diff_r1 = round(h_m["Recall@1"] - t_m["Recall@1"], 2)
@@ -148,51 +127,6 @@ def run_evaluation():
             print(f"{name:<32} | {cat_m['Recall@1']:>6.2f}%          | {cat_m['Recall@5']:>6.2f}%    | {cat_m['Recall@10']:>6.2f}%    | {cat_m['MRR']:>6.4f}")
         print("-" * 75)
 
-    # 4. Khảo sát độ nhạy trọng số Alpha (Alpha Sensitivity Analysis)
-    alphas = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
-    sensitivity = []
-
-    print("\n>>> BẢNG 3: KHẢO SÁT BIẾN THIÊN TRỌNG SỐ ALPHA (ALPHA SENSITIVITY)")
-    print("-" * 75)
-    print(f"{'Trọng số Alpha':<22} | {'Recall@1 (Top-1)':<16} | {'Recall@5':<10} | {'Recall@10':<10} | {'MRR':<8}")
-    print("-" * 75)
-
-    for a in alphas:
-        if a == 0.0:
-            q = text_v
-        elif a == 1.0:
-            q = query_img_v
-        else:
-            q = a * query_img_v + (1.0 - a) * text_v
-            q = q / np.linalg.norm(q, axis=1, keepdims=True)
-
-        sim_a = np.dot(q, catalog_img_v.T)
-        ranked_a = np.argsort(-sim_a, axis=1)
-        m_a = compute_retrieval_metrics(ranked_a, all_indices)
-
-        flag = " (Tối ưu)" if a == 0.6 else ""
-        label = f"alpha = {a:.2f}{flag}"
-        sensitivity.append({
-            "alpha": round(a, 2),
-            "recall_1": m_a["Recall@1"],
-            "recall_5": m_a["Recall@5"],
-            "recall_10": m_a["Recall@10"],
-            "mrr": m_a["MRR"]
-        })
-        print(f"{label:<22} | {m_a['Recall@1']:>6.2f}%          | {m_a['Recall@5']:>6.2f}%    | {m_a['Recall@10']:>6.2f}%    | {m_a['MRR']:>6.4f}")
-
-    print("-" * 75)
-
-    # 5. Đánh giá Zero-shot Category Understanding (đo lường độ chính xác phân loại danh mục)
-    true_cats = [it["masterCategory"] for it in items]
-    sim_cat = np.dot(catalog_img_v, cat_v.T)
-    pred_cat_idx = np.argmax(sim_cat, axis=1)
-    pred_cats = [CATEGORIES[idx] for idx in pred_cat_idx]
-
-    cat_acc = round(accuracy_score(true_cats, pred_cats) * 100, 2)
-    p_macro, r_macro, f1_macro, _ = precision_recall_fscore_support(true_cats, pred_cats, labels=CATEGORIES, average='macro', zero_division=0)
-    cm = confusion_matrix(true_cats, pred_cats, labels=CATEGORIES).tolist()
-
     # Chuẩn bị file JSON lưu trữ
     json_output = {
         "benchmark_summary": {
@@ -207,13 +141,6 @@ def run_evaluation():
             "recall_5_diff": diff_r5,
             "recall_10_diff": diff_r10,
             "mrr_diff": diff_mrr
-        },
-        "alpha_sensitivity": sensitivity,
-        "category_understanding": {
-            "accuracy": cat_acc,
-            "macro_f1": round(f1_macro * 100, 2),
-            "confusion_matrix": cm,
-            "classes": CATEGORIES
         }
     }
 

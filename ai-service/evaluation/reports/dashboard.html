@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>Báo Cáo Đánh Giá Chuẩn Hóa Hiệu Năng Tìm Kiếm Fashion-CLIP</title>
+  <title>Báo Cáo Đánh Giá Hiệu Năng Tìm Kiếm Fashion-CLIP</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
 </head>
 <body class="bg-transparent text-[var(--foreground)] antialiased p-4 sm:p-6 font-sans">
@@ -13,18 +13,18 @@
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 mb-1">
-            Standard Information Retrieval Benchmark
+            Standard IR Benchmark
           </span>
           <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">
-            Chuẩn Hóa Đánh Giá Hiệu Năng Tìm Kiếm (Fashion-CLIP)
+            Đánh Giá Hiệu Năng Tìm Kiếm (Fashion-CLIP)
           </h1>
           <p class="text-sm text-[var(--muted-foreground)] mt-1">
-            Đánh giá trên tập kiểm thử 500 mẫu với bộ 4 độ đo chuẩn quốc tế: <strong>Recall@1</strong>, <strong>Recall@5</strong>, <strong>Recall@10</strong>, và <strong>MRR</strong>.
+            Đánh giá trên tập kiểm thử 500 mẫu: So sánh <strong>Văn bản (Text)</strong>, <strong>Hình ảnh (Image)</strong> và <strong>Kết hợp (Hybrid)</strong>
           </p>
         </div>
         <div class="flex items-center gap-2">
           <span class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-mono font-bold text-emerald-600">
-            Trọng số tối ưu: &alpha; = 0.60
+            500 Mẫu Kiểm Thử
           </span>
         </div>
       </div>
@@ -87,11 +87,11 @@
 
     </div>
 
-    <!-- Section 1: Standard Table for Thesis -->
+    <!-- Section 1: Standard Comparison Table -->
     <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 shadow-sm">
       <h2 class="text-base font-bold text-[var(--foreground)] mb-3 flex items-center gap-2">
         <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-        1. Bảng So Sánh Hiệu Năng Chuẩn Hóa (Tập Kiểm Thử N = 500)
+        1. Bảng So Sánh Hiệu Năng Tổng Quát (N = 500)
       </h2>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs sm:text-sm">
@@ -124,7 +124,7 @@
             </tr>
             <tr class="bg-emerald-50/50 dark:bg-emerald-950/20 font-bold border-t-2 border-emerald-500">
               <td class="py-3 px-3 text-emerald-800 dark:text-emerald-300">
-                Tìm kiếm Kết hợp (Hybrid Search &alpha;=0.60)
+                Tìm kiếm Kết hợp (Hybrid Search)
               </td>
               <td class="py-3 px-3 text-center text-emerald-600 text-base font-extrabold">84.80%</td>
               <td class="py-3 px-3 text-center text-emerald-600 text-base font-extrabold">98.40%</td>
@@ -244,7 +244,7 @@
     <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 shadow-sm">
       <h2 class="text-base font-bold text-[var(--foreground)] mb-2 flex items-center gap-2">
         <span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span>
-        3. File Biểu Đồ Độ Phân Giải Cao 300 DPI (Dành Cho Báo Cáo / Slide)
+        3. File Biểu Đồ Độ Phân Giải Cao 300 DPI
       </h2>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono mt-3">
         <div class="p-3 border border-[var(--border)] rounded-xl bg-[var(--background)] flex items-center justify-between">
@@ -253,14 +253,6 @@
         </div>
         <div class="p-3 border border-[var(--border)] rounded-xl bg-[var(--background)] flex items-center justify-between">
           <span>📈 category_benchmark.png</span>
-          <span class="text-emerald-600 font-semibold font-sans">300 DPI</span>
-        </div>
-        <div class="p-3 border border-[var(--border)] rounded-xl bg-[var(--background)] flex items-center justify-between">
-          <span>📉 alpha_weight_sensitivity.png</span>
-          <span class="text-emerald-600 font-semibold font-sans">300 DPI</span>
-        </div>
-        <div class="p-3 border border-[var(--border)] rounded-xl bg-[var(--background)] flex items-center justify-between">
-          <span>🎯 cmc_curve.png</span>
           <span class="text-emerald-600 font-semibold font-sans">300 DPI</span>
         </div>
       </div>
