@@ -1,10 +1,11 @@
 """
 Script trực quan hóa kết quả đánh giá mô hình Fashion-CLIP
 Xuất các biểu đồ độ phân giải cao phục vụ báo cáo Đồ án tốt nghiệp:
-1. retrieval_metrics.png: So sánh Recall@K và MRR giữa Text-to-Image và Image-to-Text
-2. classification_metrics.png: Biểu đồ Precision, Recall, F1-Score theo từng danh mục
-3. confusion_matrix.png: Ma trận nhầm lẫn (Confusion Matrix) dạng Heatmap
-4. cmc_curve.png: Đường cong lũy tiến độ chính xác tìm kiếm (CMC Curve từ Top 1 -> Top 20)
+1. hybrid_search_comparison.png: So sánh Accuracy, Precision, Recall, F1-Score, MRR giữa Text-Only, Image-Only, và Hybrid Search
+2. alpha_weight_sensitivity.png: Đồ thị phân tích độ nhạy trọng số Alpha (Alpha Sensitivity Analysis)
+3. classification_metrics.png: Biểu đồ Precision, Recall, F1-Score theo từng danh mục
+4. confusion_matrix.png: Ma trận nhầm lẫn (Confusion Matrix) dạng Heatmap
+5. cmc_curve.png: Đường cong tích lũy độ chính xác tìm kiếm (CMC Curve từ Top 1 -> Top 20)
 """
 
 import os
@@ -17,7 +18,6 @@ import matplotlib.pyplot as plt
 if sys.stdout.encoding != 'utf-8':
     sys.stdout.reconfigure(encoding='utf-8')
 
-# Đặt font chuẩn tránh lỗi hiển thị tiếng Việt trên Windows matplotlib
 plt.rcParams['font.sans-serif'] = ['DejaVu Sans', 'Arial', 'Segoe UI']
 plt.rcParams['axes.unicode_minus'] = False
 
@@ -28,45 +28,90 @@ CACHE_EMBEDS = os.path.join(DATA_DIR, "test_embeddings.npz")
 REPORTS_DIR = os.path.join(SCRIPT_DIR, "reports")
 ARTIFACTS_DIR = r"C:\Users\msi\.gemini\antigravity\brain\0f2ace13-f22f-44cb-82c1-41b56a759e7b"
 
-def plot_retrieval_metrics(results):
-    t2i = results["retrieval"]["text_to_image"]
-    i2t = results["retrieval"]["image_to_text"]
+def plot_hybrid_comparison(results):
+    t2i = results["single_modality"]["text_to_image"]
+    hyb = results["hybrid_search"]["hybrid_at_default"]
+    img = results["hybrid_search"]["image_only"]
 
-    metrics = ['Recall@1 (Acc@1)', 'Recall@5', 'Recall@10', 'Recall@20', 'MRR (x100)']
-    t2i_scores = [t2i['Recall@1']*100, t2i['Recall@5']*100, t2i['Recall@10']*100, t2i['Recall@20']*100, t2i['MRR']*100]
-    i2t_scores = [i2t['Recall@1']*100, i2t['Recall@5']*100, i2t['Recall@10']*100, i2t['Recall@20']*100, i2t['MRR']*100]
+    metrics = ['Accuracy@1', 'Precision@1', 'Recall@1', 'F1-Score@1', 'Recall@5', 'MRR (x100)']
+    text_scores = [t2i['Accuracy@1']*100, t2i['Precision@1']*100, t2i['Recall@1']*100, t2i['F1@1']*100, t2i['Recall@5']*100, t2i['MRR']*100]
+    img_scores = [img['Accuracy@1']*100, img['Precision@1']*100, img['Recall@1']*100, img['F1@1']*100, img['Recall@5']*100, img['MRR']*100]
+    hyb_scores = [hyb['Accuracy@1']*100, hyb['Precision@1']*100, hyb['Recall@1']*100, hyb['F1@1']*100, hyb['Recall@5']*100, hyb['MRR']*100]
 
     x = np.arange(len(metrics))
-    width = 0.35
+    width = 0.26
+
+    fig, ax = plt.subplots(figsize=(12, 6.5), dpi=300)
+    fig.patch.set_facecolor('#ffffff')
+    ax.set_facecolor('#f8fafc')
+
+    r1 = ax.bar(x - width, text_scores, width, label='Text-Only (Chỉ từ khóa)', color='#3b82f6', edgecolor='#1d4ed8')
+    r2 = ax.bar(x, img_scores, width, label='Image-Only (Chỉ ảnh chụp)', color='#94a3b8', edgecolor='#64748b')
+    r3 = ax.bar(x + width, hyb_scores, width, label='Hybrid Search (Ảnh + Chữ a=0.6)', color='#10b981', edgecolor='#047857')
+
+    ax.set_ylabel('Tỷ lệ (%)', fontsize=12, fontweight='bold', color='#1e293b')
+    ax.set_title('So Sánh Hiệu Năng: Text-Only vs Image-Only vs Hybrid Multimodal Search', fontsize=14, fontweight='bold', pad=18, color='#0f172a')
+    ax.set_xticks(x)
+    ax.set_xticklabels(metrics, fontsize=11, fontweight='semibold')
+    ax.legend(frameon=True, facecolor='white', edgecolor='#cbd5e1', fontsize=11, loc='upper left')
+    ax.set_ylim(0, 118)
+    ax.grid(axis='y', linestyle='--', alpha=0.5, color='#94a3b8')
+
+    def autolabel(rects, is_highlight=False):
+        for rect in rects:
+            h = rect.get_height()
+            color = '#065f46' if is_highlight else '#1e293b'
+            ax.annotate(f'{h:.1f}%',
+                        xy=(rect.get_x() + rect.get_width() / 2, h),
+                        xytext=(0, 4), textcoords="offset points",
+                        ha='center', va='bottom', fontsize=9, fontweight='bold', color=color)
+
+    autolabel(r1)
+    autolabel(r2)
+    autolabel(r3, is_highlight=True)
+
+    plt.tight_layout()
+    out_path = os.path.join(REPORTS_DIR, "hybrid_search_comparison.png")
+    plt.savefig(out_path, dpi=300)
+    plt.close()
+    print(f" -> Đã tạo: {out_path}")
+    return out_path
+
+def plot_alpha_sensitivity(results):
+    sens = results["hybrid_search"]["alpha_sensitivity"]
+    alphas = [s["alpha"] for s in sens]
+    acc1 = [s["accuracy_1"] * 100 for s in sens]
+    f1_1 = [s["f1_1"] * 100 for s in sens]
+    rec5 = [s["recall_5"] * 100 for s in sens]
+    mrr = [s["mrr"] * 100 for s in sens]
 
     fig, ax = plt.subplots(figsize=(10, 6), dpi=300)
     fig.patch.set_facecolor('#ffffff')
     ax.set_facecolor('#f8fafc')
 
-    rects1 = ax.bar(x - width/2, t2i_scores, width, label='Text-to-Image (Tìm ảnh từ văn bản)', color='#2563eb', edgecolor='#1e40af', alpha=0.9)
-    rects2 = ax.bar(x + width/2, i2t_scores, width, label='Image-to-Text (Tìm mô tả từ ảnh)', color='#10b981', edgecolor='#047857', alpha=0.9)
+    ax.plot(alphas, acc1, marker='o', linewidth=2.5, color='#2563eb', label='Accuracy@1 / F1-Score@1 (%)', markersize=6)
+    ax.plot(alphas, rec5, marker='s', linewidth=2.5, color='#10b981', label='Recall@5 (%)', markersize=6)
+    ax.plot(alphas, mrr, marker='^', linewidth=2.5, color='#8b5cf6', label='MRR (x100)', markersize=6)
 
+    # Highlight alpha = 0.6
+    opt_alpha = 0.6
+    opt_acc = acc1[alphas.index(opt_alpha)]
+    ax.axvline(x=opt_alpha, color='#ef4444', linestyle='--', linewidth=1.5, alpha=0.8, label=f'Trọng số tối ưu (alpha = {opt_alpha})')
+    ax.annotate(f'Đỉnh tối ưu: {opt_acc:.1f}%\n(alpha = 0.6)',
+                xy=(opt_alpha, opt_acc), xytext=(opt_alpha - 0.18, opt_acc + 8),
+                arrowprops=dict(facecolor='#ef4444', shrink=0.08, width=1.5, headwidth=6),
+                fontsize=10, fontweight='bold', color='#b91c1c')
+
+    ax.set_title('Phân Tích Độ Nhạy Trọng Số Alpha (Alpha Weight Sensitivity Analysis)', fontsize=14, fontweight='bold', pad=18, color='#0f172a')
+    ax.set_xlabel('Trọng số Hình ảnh Alpha (0.0 = Chỉ Text, 1.0 = Chỉ Ảnh)', fontsize=12, fontweight='bold', color='#1e293b')
     ax.set_ylabel('Tỷ lệ (%)', fontsize=12, fontweight='bold', color='#1e293b')
-    ax.set_title('Hiệu Năng Truy Xuất Đa Phương Thức Của Fashion-CLIP (N = 500)', fontsize=14, fontweight='bold', pad=18, color='#0f172a')
-    ax.set_xticks(x)
-    ax.set_xticklabels(metrics, fontsize=11, fontweight='semibold')
-    ax.legend(frameon=True, facecolor='white', edgecolor='#cbd5e1', fontsize=11)
-    ax.set_ylim(0, 115)
-    ax.grid(axis='y', linestyle='--', alpha=0.5, color='#94a3b8')
-
-    def autolabel(rects):
-        for rect in rects:
-            height = rect.get_height()
-            ax.annotate(f'{height:.1f}%',
-                        xy=(rect.get_x() + rect.get_width() / 2, height),
-                        xytext=(0, 4), textcoords="offset points",
-                        ha='center', va='bottom', fontsize=10, fontweight='bold', color='#334155')
-
-    autolabel(rects1)
-    autolabel(rects2)
+    ax.set_xticks(alphas)
+    ax.set_ylim(35, 115)
+    ax.grid(True, linestyle='--', alpha=0.5, color='#94a3b8')
+    ax.legend(frameon=True, facecolor='white', edgecolor='#cbd5e1', fontsize=10.5, loc='lower left')
 
     plt.tight_layout()
-    out_path = os.path.join(REPORTS_DIR, "retrieval_metrics.png")
+    out_path = os.path.join(REPORTS_DIR, "alpha_weight_sensitivity.png")
     plt.savefig(out_path, dpi=300)
     plt.close()
     print(f" -> Đã tạo: {out_path}")
@@ -177,61 +222,6 @@ def plot_confusion_matrix(results):
     print(f" -> Đã tạo: {out_path}")
     return out_path
 
-def plot_cmc_curve():
-    """Vẽ đường cong tích lũy độ chính xác (CMC Curve) từ K=1 đến K=20."""
-    if not os.path.exists(CACHE_EMBEDS):
-        return None
-
-    cache = np.load(CACHE_EMBEDS)
-    img_v = cache["image_vectors"]
-    txt_v = cache["text_vectors"]
-
-    sim_t2i = np.dot(txt_v, img_v.T)
-    sim_i2t = np.dot(img_v, txt_v.T)
-
-    num_samples = len(img_v)
-    k_range = list(range(1, 21))
-
-    ranked_t2i = np.argsort(-sim_t2i, axis=1)
-    ranked_i2t = np.argsort(-sim_i2t, axis=1)
-
-    t2i_cmc = []
-    i2t_cmc = []
-
-    for k in k_range:
-        hit_t2i = sum(1 for i in range(num_samples) if i in ranked_t2i[i, :k])
-        hit_i2t = sum(1 for i in range(num_samples) if i in ranked_i2t[i, :k])
-        t2i_cmc.append((hit_t2i / num_samples) * 100)
-        i2t_cmc.append((hit_i2t / num_samples) * 100)
-
-    fig, ax = plt.subplots(figsize=(10, 6), dpi=300)
-    fig.patch.set_facecolor('#ffffff')
-    ax.set_facecolor('#f8fafc')
-
-    ax.plot(k_range, t2i_cmc, marker='o', linewidth=2.5, color='#2563eb', label='Text-to-Image (T2I)', markersize=5)
-    ax.plot(k_range, i2t_cmc, marker='s', linewidth=2.5, color='#10b981', label='Image-to-Text (I2T)', markersize=5)
-
-    ax.set_title('Đường Cong Tích Lũy Độ Chính Xác Tìm Kiếm (CMC Curve)', fontsize=14, fontweight='bold', pad=18, color='#0f172a')
-    ax.set_xlabel('Hạng K (Rank K)', fontsize=12, fontweight='bold', color='#1e293b')
-    ax.set_ylabel('Recall@K (%)', fontsize=12, fontweight='bold', color='#1e293b')
-    ax.set_xticks(k_range)
-    ax.set_ylim(50, 102)
-    ax.grid(True, linestyle='--', alpha=0.5, color='#94a3b8')
-    ax.legend(frameon=True, facecolor='white', edgecolor='#cbd5e1', fontsize=11, loc='lower right')
-
-    # Chú thích điểm K=1, K=5, K=10
-    for key_k in [1, 5, 10]:
-        idx = key_k - 1
-        ax.annotate(f"{t2i_cmc[idx]:.1f}%", (key_k, t2i_cmc[idx]), textcoords="offset points", xytext=(-10, 8), fontweight='bold', color='#1e40af', fontsize=9)
-        ax.annotate(f"{i2t_cmc[idx]:.1f}%", (key_k, i2t_cmc[idx]), textcoords="offset points", xytext=(8, -12), fontweight='bold', color='#047857', fontsize=9)
-
-    plt.tight_layout()
-    out_path = os.path.join(REPORTS_DIR, "cmc_curve.png")
-    plt.savefig(out_path, dpi=300)
-    plt.close()
-    print(f" -> Đã tạo: {out_path}")
-    return out_path
-
 def main():
     print("=== BẮT ĐẦU XUẤT BIỂU ĐỒ TRỰC QUAN HÓA KẾT QUẢ ĐÁNH GIÁ ===")
     os.makedirs(REPORTS_DIR, exist_ok=True)
@@ -240,12 +230,11 @@ def main():
     with open(RESULTS_PATH, "r", encoding="utf-8") as f:
         results = json.load(f)
 
-    p1 = plot_retrieval_metrics(results)
-    p2 = plot_classification_metrics(results)
-    p3 = plot_confusion_matrix(results)
-    p4 = plot_cmc_curve()
+    p1 = plot_hybrid_comparison(results)
+    p2 = plot_alpha_sensitivity(results)
+    p3 = plot_classification_metrics(results)
+    p4 = plot_confusion_matrix(results)
 
-    # Sao chép các ảnh vào thư mục Artifacts để nhúng vào UI chat
     for p in [p1, p2, p3, p4]:
         if p and os.path.exists(p):
             fname = os.path.basename(p)

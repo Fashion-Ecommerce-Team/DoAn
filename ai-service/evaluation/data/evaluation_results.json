@@ -6,7 +6,7 @@
     "Footwear",
     "Accessories"
   ],
-  "retrieval": {
+  "single_modality": {
     "text_to_image": {
       "Recall@1": 0.606,
       "Precision@1": 0.606,
@@ -38,95 +38,256 @@
       "F1@20": 0.0945,
       "Accuracy@1": 0.634,
       "MRR": 0.7538
-    },
-    "t2i_by_category": {
-      "Apparel": {
-        "Recall@1": 0.5891,
-        "Precision@1": 0.5891,
-        "F1@1": 0.5891,
-        "Recall@5": 0.9091,
-        "Precision@5": 0.1818,
-        "F1@5": 0.303,
-        "Recall@10": 0.9709,
-        "Precision@10": 0.0971,
-        "F1@10": 0.1765,
-        "Accuracy@1": 0.5891,
-        "MRR": 0.7195,
-        "count": 275
-      },
-      "Footwear": {
-        "Recall@1": 0.616,
-        "Precision@1": 0.616,
-        "F1@1": 0.616,
-        "Recall@5": 0.92,
-        "Precision@5": 0.184,
-        "F1@5": 0.3067,
-        "Recall@10": 0.976,
-        "Precision@10": 0.0976,
-        "F1@10": 0.1775,
-        "Accuracy@1": 0.616,
-        "MRR": 0.7508,
-        "count": 125
-      },
-      "Accessories": {
-        "Recall@1": 0.64,
-        "Precision@1": 0.64,
-        "F1@1": 0.64,
-        "Recall@5": 0.94,
-        "Precision@5": 0.188,
-        "F1@5": 0.3133,
-        "Recall@10": 0.98,
-        "Precision@10": 0.098,
-        "F1@10": 0.1782,
-        "Accuracy@1": 0.64,
-        "MRR": 0.7642,
-        "count": 100
-      }
-    },
-    "i2t_by_category": {
-      "Apparel": {
-        "Recall@1": 0.6218,
-        "Precision@1": 0.6218,
-        "F1@1": 0.6218,
-        "Recall@5": 0.9164,
-        "Precision@5": 0.1833,
-        "F1@5": 0.3055,
-        "Recall@10": 0.9527,
-        "Precision@10": 0.0953,
-        "F1@10": 0.1733,
-        "Accuracy@1": 0.6218,
-        "MRR": 0.7428,
-        "count": 275
-      },
-      "Footwear": {
-        "Recall@1": 0.648,
-        "Precision@1": 0.648,
-        "F1@1": 0.648,
-        "Recall@5": 0.904,
-        "Precision@5": 0.1808,
-        "F1@5": 0.3013,
-        "Recall@10": 0.968,
-        "Precision@10": 0.0968,
-        "F1@10": 0.176,
-        "Accuracy@1": 0.648,
-        "MRR": 0.7583,
-        "count": 125
-      },
-      "Accessories": {
-        "Recall@1": 0.65,
-        "Precision@1": 0.65,
-        "F1@1": 0.65,
-        "Recall@5": 0.95,
-        "Precision@5": 0.19,
-        "F1@5": 0.3167,
-        "Recall@10": 0.99,
-        "Precision@10": 0.099,
-        "F1@10": 0.18,
-        "Accuracy@1": 0.65,
-        "MRR": 0.7783,
-        "count": 100
-      }
     }
+  },
+  "hybrid_search": {
+    "default_alpha": 0.6,
+    "hybrid_at_default": {
+      "Recall@1": 0.848,
+      "Precision@1": 0.848,
+      "F1@1": 0.848,
+      "Recall@5": 0.984,
+      "Precision@5": 0.1968,
+      "F1@5": 0.328,
+      "Recall@10": 0.996,
+      "Precision@10": 0.0996,
+      "F1@10": 0.1811,
+      "Recall@20": 1.0,
+      "Precision@20": 0.05,
+      "F1@20": 0.0952,
+      "Accuracy@1": 0.848,
+      "MRR": 0.9073
+    },
+    "image_only": {
+      "Recall@1": 0.414,
+      "Precision@1": 0.414,
+      "F1@1": 0.414,
+      "Recall@5": 0.68,
+      "Precision@5": 0.136,
+      "F1@5": 0.2267,
+      "Recall@10": 0.786,
+      "Precision@10": 0.0786,
+      "F1@10": 0.1429,
+      "Recall@20": 0.862,
+      "Precision@20": 0.0431,
+      "F1@20": 0.0821,
+      "Accuracy@1": 0.414,
+      "MRR": 0.5388
+    },
+    "category_consistency": {
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1": 1.0,
+      "weighted_f1": 1.0,
+      "by_category": {
+        "Apparel": {
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "support": 275
+        },
+        "Footwear": {
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "support": 125
+        },
+        "Accessories": {
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "support": 100
+        }
+      },
+      "confusion_matrix": [
+        [
+          275,
+          0,
+          0
+        ],
+        [
+          0,
+          125,
+          0
+        ],
+        [
+          0,
+          0,
+          100
+        ]
+      ]
+    },
+    "by_category": {
+      "Apparel": {
+        "Recall@1": 0.8218,
+        "Precision@1": 0.8218,
+        "F1@1": 0.8218,
+        "Recall@5": 0.9782,
+        "Precision@5": 0.1956,
+        "F1@5": 0.326,
+        "Recall@10": 0.9927,
+        "Precision@10": 0.0993,
+        "F1@10": 0.1805,
+        "Accuracy@1": 0.8218,
+        "MRR": 0.8891,
+        "count": 275
+      },
+      "Footwear": {
+        "Recall@1": 0.912,
+        "Precision@1": 0.912,
+        "F1@1": 0.912,
+        "Recall@5": 1.0,
+        "Precision@5": 0.2,
+        "F1@5": 0.3333,
+        "Recall@10": 1.0,
+        "Precision@10": 0.1,
+        "F1@10": 0.1818,
+        "Accuracy@1": 0.912,
+        "MRR": 0.9516,
+        "count": 125
+      },
+      "Accessories": {
+        "Recall@1": 0.84,
+        "Precision@1": 0.84,
+        "F1@1": 0.84,
+        "Recall@5": 0.98,
+        "Precision@5": 0.196,
+        "F1@5": 0.3267,
+        "Recall@10": 1.0,
+        "Precision@10": 0.1,
+        "F1@10": 0.1818,
+        "Accuracy@1": 0.84,
+        "MRR": 0.9021,
+        "count": 100
+      }
+    },
+    "alpha_sensitivity": [
+      {
+        "alpha": 0.0,
+        "accuracy_1": 0.606,
+        "precision_1": 0.606,
+        "recall_1": 0.606,
+        "f1_1": 0.606,
+        "recall_5": 0.918,
+        "f1_5": 0.306,
+        "recall_10": 0.974,
+        "mrr": 0.7362
+      },
+      {
+        "alpha": 0.1,
+        "accuracy_1": 0.648,
+        "precision_1": 0.648,
+        "recall_1": 0.648,
+        "f1_1": 0.648,
+        "recall_5": 0.928,
+        "f1_5": 0.3093,
+        "recall_10": 0.98,
+        "mrr": 0.7682
+      },
+      {
+        "alpha": 0.2,
+        "accuracy_1": 0.694,
+        "precision_1": 0.694,
+        "recall_1": 0.694,
+        "f1_1": 0.694,
+        "recall_5": 0.96,
+        "f1_5": 0.32,
+        "recall_10": 0.984,
+        "mrr": 0.8036
+      },
+      {
+        "alpha": 0.3,
+        "accuracy_1": 0.744,
+        "precision_1": 0.744,
+        "recall_1": 0.744,
+        "f1_1": 0.744,
+        "recall_5": 0.976,
+        "f1_5": 0.3253,
+        "recall_10": 0.992,
+        "mrr": 0.8425
+      },
+      {
+        "alpha": 0.4,
+        "accuracy_1": 0.788,
+        "precision_1": 0.788,
+        "recall_1": 0.788,
+        "f1_1": 0.788,
+        "recall_5": 0.978,
+        "f1_5": 0.326,
+        "recall_10": 0.994,
+        "mrr": 0.8705
+      },
+      {
+        "alpha": 0.5,
+        "accuracy_1": 0.834,
+        "precision_1": 0.834,
+        "recall_1": 0.834,
+        "f1_1": 0.834,
+        "recall_5": 0.984,
+        "f1_5": 0.328,
+        "recall_10": 0.996,
+        "mrr": 0.8986
+      },
+      {
+        "alpha": 0.6,
+        "accuracy_1": 0.848,
+        "precision_1": 0.848,
+        "recall_1": 0.848,
+        "f1_1": 0.848,
+        "recall_5": 0.984,
+        "f1_5": 0.328,
+        "recall_10": 0.996,
+        "mrr": 0.9073
+      },
+      {
+        "alpha": 0.7,
+        "accuracy_1": 0.81,
+        "precision_1": 0.81,
+        "recall_1": 0.81,
+        "f1_1": 0.81,
+        "recall_5": 0.97,
+        "f1_5": 0.3233,
+        "recall_10": 0.99,
+        "mrr": 0.8824
+      },
+      {
+        "alpha": 0.8,
+        "accuracy_1": 0.75,
+        "precision_1": 0.75,
+        "recall_1": 0.75,
+        "f1_1": 0.75,
+        "recall_5": 0.95,
+        "f1_5": 0.3167,
+        "recall_10": 0.978,
+        "mrr": 0.8354
+      },
+      {
+        "alpha": 0.9,
+        "accuracy_1": 0.61,
+        "precision_1": 0.61,
+        "recall_1": 0.61,
+        "f1_1": 0.61,
+        "recall_5": 0.86,
+        "f1_5": 0.2867,
+        "recall_10": 0.916,
+        "mrr": 0.721
+      },
+      {
+        "alpha": 1.0,
+        "accuracy_1": 0.414,
+        "precision_1": 0.414,
+        "recall_1": 0.414,
+        "f1_1": 0.414,
+        "recall_5": 0.68,
+        "f1_5": 0.2267,
+        "recall_10": 0.786,
+        "mrr": 0.5388
+      }
+    ]
   },
   "zero_shot_classification": {
     "accuracy": 0.966,
@@ -227,7 +388,7 @@
         ]
       ]
     },
-    "image_to_text": {
+    "hybrid": {
       "accuracy": 1.0,
       "macro_precision": 1.0,
       "macro_recall": 1.0,

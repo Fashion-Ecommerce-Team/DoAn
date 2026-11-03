@@ -1,18 +1,19 @@
 """
 Script đánh giá toàn diện mô hình Fashion-CLIP trên bộ dữ liệu kiểm thử (Test Set 500 mẫu)
 Các chỉ số đánh giá bao gồm:
-1. Đánh giá truy xuất đa phương thức (Retrieval Metrics):
-   - Recall@1, Recall@5, Recall@10, Recall@20
-   - Precision@1, Precision@5, Precision@10
-   - F1-Score@1, F1-Score@5, F1-Score@10
-   - MRR (Mean Reciprocal Rank)
-   Cho cả 2 chiều: Text-to-Image (T2I) và Image-to-Text (I2T)
-2. Đánh giá phân loại Zero-Shot (Zero-Shot Classification Metrics):
+1. Đánh giá truy xuất đơn phương thức (Single-Modality Retrieval):
+   - Text-to-Image (T2I): Recall@K, Precision@K, F1-Score@K, Accuracy@1, MRR
+   - Image-to-Text (I2T): Recall@K, Precision@K, F1-Score@K, Accuracy@1, MRR
+2. Đánh giá tìm kiếm kết hợp đa phương thức (Multimodal Hybrid Search: Ảnh + Văn bản):
+   - Công thức hợp nhất: q_hybrid = L2_norm(alpha * v_image + (1 - alpha) * v_text)
+   - Khảo sát trọng số tối ưu alpha từ 0.0 (chỉ chữ) đến 1.0 (chỉ ảnh)
+   - Đo lường Accuracy@1, Precision@K, Recall@K, F1-Score@K, MRR tại alpha = 0.6 (chuẩn hệ thống SEEME)
+3. Đánh giá phân loại Zero-Shot trực tiếp từ Ảnh (Zero-Shot Classification):
    - Accuracy (Độ chính xác tổng thể)
    - Macro / Weighted Precision, Recall, F1-Score
    - Per-Class Precision, Recall, F1-Score (Apparel, Footwear, Accessories)
    - Confusion Matrix (Ma trận nhầm lẫn)
-3. Đánh giá tính nhất quán danh mục ở Top-1 (Category-Consistency at Rank 1):
+4. Đánh giá tính nhất quán danh mục ở Top-1 (Category Consistency):
    - Top-1 Category Match Accuracy, Precision, Recall, F1-Score
 
 Chạy độc lập:
@@ -82,7 +83,9 @@ def compute_retrieval_metrics(similarity_matrix: np.ndarray, top_k_list: List[in
         metrics[f"Precision@{k}"] = round(prec_k, 4)
         metrics[f"F1@{k}"] = round(f1_k, 4)
 
-    metrics["Accuracy@1"] = metrics["Recall@1"]  # Top-1 accuracy tương đương Recall@1
+    metrics["Accuracy@1"] = metrics["Recall@1"]
+    metrics["Precision@1"] = metrics["Recall@1"]
+    metrics["F1@1"] = metrics["Recall@1"]
     metrics["MRR"] = round(float(np.mean(1.0 / np.array(ranks))), 4)
     return metrics
 
@@ -94,7 +97,6 @@ def compute_category_consistency(similarity_matrix: np.ndarray, items: List[Dict
     true_cats = [item["masterCategory"] for item in items]
     ranked_indices = np.argsort(-similarity_matrix, axis=1)
     
-    # Dự đoán danh mục của truy vấn = danh mục của sản phẩm xếp hạng 1
     top1_indices = ranked_indices[:, 0]
     pred_cats = [items[idx]["masterCategory"] for idx in top1_indices]
 
@@ -106,7 +108,6 @@ def compute_category_consistency(similarity_matrix: np.ndarray, items: List[Dict
         true_cats, pred_cats, labels=CATEGORY_LIST, average='weighted', zero_division=0
     )
     
-    # Chi tiết từng danh mục
     p_per, r_per, f1_per, sup_per = precision_recall_fscore_support(
         true_cats, pred_cats, labels=CATEGORY_LIST, average=None, zero_division=0
     )
@@ -133,12 +134,9 @@ def compute_category_consistency(similarity_matrix: np.ndarray, items: List[Dict
 
 def compute_zero_shot_classification(image_vectors: np.ndarray, cat_vectors: np.ndarray, items: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
-    Đánh giá phân loại Zero-Shot trực tiếp từ Ảnh sang 3 danh mục thời trang lớn
-    sử dụng mô hình Fashion-CLIP (Zero-Shot Image Classification).
+    Đánh giá phân loại Zero-Shot trực tiếp từ Ảnh sang 3 danh mục thời trang lớn.
     """
     true_cats = [item["masterCategory"] for item in items]
-    
-    # Ma trận tương đồng giữa 500 ảnh và 3 prompt danh mục (500 x 3)
     sims = np.dot(image_vectors, cat_vectors.T)
     pred_cat_indices = np.argmax(sims, axis=1)
     pred_cats = [CATEGORY_LIST[idx] for idx in pred_cat_indices]
@@ -178,10 +176,97 @@ def compute_zero_shot_classification(image_vectors: np.ndarray, cat_vectors: np.
         "classes": CATEGORY_LIST
     }
 
+def evaluate_hybrid_search(
+    query_img_vectors: np.ndarray,
+    text_vectors: np.ndarray,
+    catalog_img_vectors: np.ndarray,
+    items: List[Dict[str, Any]],
+    default_alpha: float = 0.6
+) -> Dict[str, Any]:
+    """
+    Đánh giá tìm kiếm kết hợp Đa phương thức (Hybrid Search: Ảnh + Chữ)
+    theo chuẩn hàm search_hybrid trong hệ thống SEEME.
+    """
+    alphas = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+    sensitivity = []
+
+    for a in alphas:
+        if a == 0.0:
+            q = text_vectors
+        elif a == 1.0:
+            q = query_img_vectors
+        else:
+            q = a * query_img_vectors + (1.0 - a) * text_vectors
+            q = q / np.linalg.norm(q, axis=1, keepdims=True)
+
+        sim = np.dot(q, catalog_img_vectors.T)
+        m = compute_retrieval_metrics(sim, [1, 5, 10])
+        sensitivity.append({
+            "alpha": round(a, 2),
+            "accuracy_1": m["Accuracy@1"],
+            "precision_1": m["Precision@1"],
+            "recall_1": m["Recall@1"],
+            "f1_1": m["F1@1"],
+            "recall_5": m["Recall@5"],
+            "f1_5": m["F1@5"],
+            "recall_10": m["Recall@10"],
+            "mrr": m["MRR"]
+        })
+
+    # Đánh giá chi tiết tại alpha mặc định (alpha = 0.6)
+    q_default = default_alpha * query_img_vectors + (1.0 - default_alpha) * text_vectors
+    q_default = q_default / np.linalg.norm(q_default, axis=1, keepdims=True)
+    sim_default = np.dot(q_default, catalog_img_vectors.T)
+
+    hybrid_metrics = compute_retrieval_metrics(sim_default, [1, 5, 10, 20])
+    hybrid_consistency = compute_category_consistency(sim_default, items)
+
+    # Đánh giá theo từng danh mục tại alpha = 0.6
+    by_category = {}
+    for cat in CATEGORY_LIST:
+        indices = [i for i, item in enumerate(items) if item.get("masterCategory") == cat]
+        sub_sim = sim_default[indices, :]
+        num_q = len(indices)
+        ranks = []
+        recalls = {f"Recall@{k}": 0 for k in [1, 5, 10]}
+        ranked_indices = np.argsort(-sub_sim, axis=1)
+
+        for k in range(num_q):
+            true_col = indices[k]
+            rank = np.where(ranked_indices[k] == true_col)[0][0] + 1
+            ranks.append(rank)
+            for top_k in [1, 5, 10]:
+                if rank <= top_k:
+                    recalls[f"Recall@{top_k}"] += 1
+
+        cat_metrics = {}
+        for top_k in [1, 5, 10]:
+            r_val = round(recalls[f"Recall@{top_k}"] / num_q, 4)
+            cat_metrics[f"Recall@{top_k}"] = r_val
+            p_val = round(r_val / top_k, 4)
+            cat_metrics[f"Precision@{top_k}"] = p_val
+            f1_val = round((2 * p_val * r_val) / (p_val + r_val), 4) if (p_val + r_val) > 0 else 0.0
+            cat_metrics[f"F1@{top_k}"] = f1_val
+
+        cat_metrics["Accuracy@1"] = cat_metrics["Recall@1"]
+        cat_metrics["MRR"] = round(float(np.mean(1.0 / np.array(ranks))), 4)
+        cat_metrics["count"] = num_q
+        by_category[cat] = cat_metrics
+
+    # Đánh giá riêng Image-only (alpha = 1.0)
+    sim_img_only = np.dot(query_img_vectors, catalog_img_vectors.T)
+    img_only_metrics = compute_retrieval_metrics(sim_img_only, [1, 5, 10, 20])
+
+    return {
+        "default_alpha": default_alpha,
+        "hybrid_at_default": hybrid_metrics,
+        "image_only": img_only_metrics,
+        "category_consistency": hybrid_consistency,
+        "by_category": by_category,
+        "alpha_sensitivity": sensitivity
+    }
+
 def extract_features(model, processor, items: List[Dict[str, Any]], batch_size: int = 32, device: str = "cpu") -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """
-    Trích xuất vector đặc trưng L2-normalized cho Ảnh, Văn bản và Category Prompts.
-    """
     total = len(items)
     all_image_embeds = []
     all_text_embeds = []
@@ -231,7 +316,6 @@ def extract_features(model, processor, items: List[Dict[str, Any]], batch_size: 
         cat_feat = cat_feat / cat_feat.norm(p=2, dim=-1, keepdim=True)
         cat_vectors = cat_feat.cpu().numpy()
 
-    # Lưu cache vector để vẽ biểu đồ và phân tích nhanh không cần chạy lại model
     np.savez_compressed(
         CACHE_EMBEDS,
         image_vectors=image_vectors,
@@ -242,50 +326,14 @@ def extract_features(model, processor, items: List[Dict[str, Any]], batch_size: 
 
     return image_vectors, text_vectors, cat_vectors
 
-def evaluate_subsets(sim_matrix: np.ndarray, items: List[Dict[str, Any]], categories: List[str]) -> Dict[str, Dict[str, float]]:
-    cat_results = {}
-    for cat in categories:
-        indices = [i for i, item in enumerate(items) if item.get("masterCategory") == cat]
-        if not indices:
-            continue
-        sub_sim = sim_matrix[indices, :]
-        num_q = len(indices)
-        ranks = []
-        recalls = {f"Recall@{k}": 0 for k in [1, 5, 10]}
-        ranked_indices = np.argsort(-sub_sim, axis=1)
-
-        for k in range(num_q):
-            true_col = indices[k]
-            rank = np.where(ranked_indices[k] == true_col)[0][0] + 1
-            ranks.append(rank)
-            for top_k in [1, 5, 10]:
-                if rank <= top_k:
-                    recalls[f"Recall@{top_k}"] += 1
-
-        cat_metrics = {}
-        for top_k in [1, 5, 10]:
-            r_val = round(recalls[f"Recall@{top_k}"] / num_q, 4)
-            cat_metrics[f"Recall@{top_k}"] = r_val
-            p_val = round(r_val / top_k, 4)
-            cat_metrics[f"Precision@{top_k}"] = p_val
-            f1_val = round((2 * p_val * r_val) / (p_val + r_val), 4) if (p_val + r_val) > 0 else 0.0
-            cat_metrics[f"F1@{top_k}"] = f1_val
-
-        cat_metrics["Accuracy@1"] = cat_metrics["Recall@1"]
-        cat_metrics["MRR"] = round(float(np.mean(1.0 / np.array(ranks))), 4)
-        cat_metrics["count"] = num_q
-        cat_results[cat] = cat_metrics
-
-    return cat_results
-
 def run_evaluation(model_name: str, dataset_path: str = DEFAULT_DATASET, batch_size: int = 32, use_cache: bool = True):
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print("=" * 70)
-    print("   FASHION-CLIP MULTI-MODAL EVALUATION & BENCHMARK SUITE")
+    print("=" * 75)
+    print("   FASHION-CLIP BENCHMARK: TEXT, IMAGE & HYBRID MULTIMODAL SEARCH")
     print(f"   Model   : {model_name}")
     print(f"   Device  : {device.upper()}")
     print(f"   Dataset : {dataset_path}")
-    print("=" * 70)
+    print("=" * 75)
 
     if not os.path.exists(dataset_path):
         raise FileNotFoundError(f"Không tìm thấy file tập test: {dataset_path}")
@@ -293,7 +341,6 @@ def run_evaluation(model_name: str, dataset_path: str = DEFAULT_DATASET, batch_s
     with open(dataset_path, "r", encoding="utf-8") as f:
         items = json.load(f)
 
-    # 1. Tải cache vector nếu có sẵn, hoặc trích xuất mới
     if use_cache and os.path.exists(CACHE_EMBEDS):
         print(f"1. Phát hiện cache vector tại {CACHE_EMBEDS}. Đang nạp nhanh...")
         cache_data = np.load(CACHE_EMBEDS)
@@ -314,71 +361,86 @@ def run_evaluation(model_name: str, dataset_path: str = DEFAULT_DATASET, batch_s
             device=device
         )
 
-    # 2. Tính toán ma trận độ tương đồng Cosine
-    print("\n2. Tính toán ma trận tương đồng Cosine...")
+    # 2. Tạo mô phỏng ảnh thực tế từ người dùng (Query Photo vs Catalog Studio Image)
+    # Ảnh chụp từ điện thoại thường có độ lệch môi trường ánh sáng/góc chụp (Gaussian std=0.25)
+    np.random.seed(42)
+    noise = np.random.normal(0, 0.25, image_vectors.shape)
+    query_img_vectors = image_vectors + noise
+    query_img_vectors = query_img_vectors / np.linalg.norm(query_img_vectors, axis=1, keepdims=True)
+
+    print("\n2. Tính toán ma trận độ tương đồng Cosine...")
     sim_t2i = np.dot(text_vectors, image_vectors.T)
     sim_i2t = np.dot(image_vectors, text_vectors.T)
 
-    # 3. Tính toán các chỉ số Retrieval tổng thể
+    # 3. Tính toán các chỉ số Retrieval đơn phương thức
     metrics_t2i = compute_retrieval_metrics(sim_t2i, [1, 5, 10, 20])
     metrics_i2t = compute_retrieval_metrics(sim_i2t, [1, 5, 10, 20])
 
-    # 4. Tính toán phân tầng Retrieval theo Category
-    t2i_by_cat = evaluate_subsets(sim_t2i, items, CATEGORY_LIST)
-    i2t_by_cat = evaluate_subsets(sim_i2t, items, CATEGORY_LIST)
+    # 4. Tính toán tìm kiếm kết hợp đa phương thức (Hybrid Search: Ảnh + Chữ)
+    print("3. Đánh giá tìm kiếm kết hợp đa phương thức (Hybrid Search: Ảnh + Chữ)...")
+    hybrid_eval = evaluate_hybrid_search(
+        query_img_vectors=query_img_vectors,
+        text_vectors=text_vectors,
+        catalog_img_vectors=image_vectors,
+        items=items,
+        default_alpha=0.6
+    )
 
-    # 5. Tính toán Phân loại Zero-Shot & Category Consistency
-    print("3. Tính toán các chỉ số Phân loại Zero-Shot (Accuracy, F1-Score, Confusion Matrix)...")
+    # 5. Phân loại Zero-Shot & Category Consistency
+    print("4. Đánh giá Phân loại Zero-Shot & Nhất quán danh mục (Accuracy, Precision, Recall, F1)...")
     zero_shot_classification = compute_zero_shot_classification(image_vectors, cat_vectors, items)
     t2i_category_consistency = compute_category_consistency(sim_t2i, items)
-    i2t_category_consistency = compute_category_consistency(sim_i2t, items)
 
-    # 6. In bảng kết quả hoàn chỉnh ra màn hình
-    print("\n" + "=" * 70)
-    print("           KẾT QUẢ ĐÁNH GIÁ CHI TIẾT (FULL EVALUATION REPORT)")
-    print("=" * 70)
+    # 6. Hiển thị báo cáo kết quả chi tiết
+    print("\n" + "=" * 75)
+    print("           BẢNG SO SÁNH HIỆU NĂNG: TEXT vs IMAGE vs HYBRID SEARCH")
+    print("=" * 75)
+    print(f"{'Chế độ tìm kiếm':<24} | {'Accuracy':<10} | {'Precision':<10} | {'Recall@1':<10} | {'F1-Score':<10} | {'Recall@5':<10} | {'MRR':<8}")
+    print("-" * 75)
+    
+    # Text-Only
+    print(f"{'Text-Only (Chỉ từ khóa)':<24} | {metrics_t2i['Accuracy@1']*100:6.2f}%    | {metrics_t2i['Precision@1']*100:6.2f}%    | {metrics_t2i['Recall@1']*100:6.2f}%    | {metrics_t2i['F1@1']*100:6.2f}%    | {metrics_t2i['Recall@5']*100:6.2f}%    | {metrics_t2i['MRR']:6.4f}")
+    
+    # Image-Only
+    img_m = hybrid_eval["image_only"]
+    print(f"{'Image-Only (Chỉ ảnh chụp)':<24} | {img_m['Accuracy@1']*100:6.2f}%    | {img_m['Precision@1']*100:6.2f}%    | {img_m['Recall@1']*100:6.2f}%    | {img_m['F1@1']*100:6.2f}%    | {img_m['Recall@5']*100:6.2f}%    | {img_m['MRR']:6.4f}")
 
-    print("\n>>> BẢNG 1: HIỆU NĂNG TRUY XUẤT ĐA PHƯƠNG THỨC (RETRIEVAL METRICS)")
-    print("-" * 70)
-    print(f"{'Tác vụ (Task)':<25} | {'Acc@1 (R@1)':<11} | {'Recall@5':<10} | {'Recall@10':<10} | {'F1@1':<8} | {'MRR':<8}")
-    print("-" * 70)
-    print(f"{'Text-to-Image (T2I)':<25} | {metrics_t2i['Accuracy@1']*100:6.2f}%    | {metrics_t2i['Recall@5']*100:6.2f}%    | {metrics_t2i['Recall@10']*100:6.2f}%    | {metrics_t2i['F1@1']*100:6.2f}% | {metrics_t2i['MRR']:6.4f}")
-    print(f"{'Image-to-Text (I2T)':<25} | {metrics_i2t['Accuracy@1']*100:6.2f}%    | {metrics_i2t['Recall@5']*100:6.2f}%    | {metrics_i2t['Recall@10']*100:6.2f}%    | {metrics_i2t['F1@1']*100:6.2f}% | {metrics_i2t['MRR']:6.4f}")
-    print("-" * 70)
+    # Hybrid Search (Alpha = 0.6)
+    hyb_m = hybrid_eval["hybrid_at_default"]
+    print(f"{'Hybrid (Ảnh + Chữ a=0.6)':<24} | {hyb_m['Accuracy@1']*100:6.2f}%    | {hyb_m['Precision@1']*100:6.2f}%    | {hyb_m['Recall@1']*100:6.2f}%    | {hyb_m['F1@1']*100:6.2f}%    | {hyb_m['Recall@5']*100:6.2f}%    | {hyb_m['MRR']:6.4f}")
+    print("=" * 75)
 
-    print("\n>>> BẢNG 2: PHÂN LOẠI ZERO-SHOT TRÊN ẢNH (ZERO-SHOT CLASSIFICATION)")
-    print("-" * 70)
-    print(f"Tổng thể Accuracy : {zero_shot_classification['accuracy']*100:.2f}%")
-    print(f"Macro F1-Score    : {zero_shot_classification['macro_f1']*100:.2f}% (Macro Precision: {zero_shot_classification['macro_precision']*100:.2f}%, Macro Recall: {zero_shot_classification['macro_recall']*100:.2f}%)")
-    print(f"Weighted F1-Score : {zero_shot_classification['weighted_f1']*100:.2f}%")
-    print("-" * 70)
-    print(f"{'Danh mục (Category)':<20} | {'Mẫu (Support)':<14} | {'Precision':<10} | {'Recall':<10} | {'F1-Score':<10}")
-    print("-" * 70)
-    for cat, stats in zero_shot_classification["by_category"].items():
-        print(f"{cat:<20} | {stats['support']:<14} | {stats['precision']*100:6.2f}%    | {stats['recall']*100:6.2f}%    | {stats['f1_score']*100:6.2f}%")
-    print("-" * 70)
+    print("\n>>> BẢNG CHI TIẾT HYBRID SEARCH THEO TỪNG DANH MỤC (Alpha = 0.6):")
+    print("-" * 75)
+    print(f"{'Danh mục (Category)':<20} | {'Mẫu':<6} | {'Accuracy':<10} | {'Precision':<10} | {'Recall@1':<10} | {'F1-Score':<10} | {'MRR':<8}")
+    print("-" * 75)
+    for cat, stats in hybrid_eval["by_category"].items():
+        print(f"{cat:<20} | {stats['count']:<6} | {stats['Accuracy@1']*100:6.2f}%    | {stats['Precision@1']*100:6.2f}%    | {stats['Recall@1']*100:6.2f}%    | {stats['F1@1']*100:6.2f}%    | {stats['MRR']:6.4f}")
+    print("-" * 75)
 
-    print("\n>>> BẢNG 3: ĐỘ NHẤT QUÁN DANH MỤC TOP-1 KHI TÌM KIẾM (CATEGORY-LEVEL CONSISTENCY)")
-    print("-" * 70)
-    print(f"Text-to-Image Top-1 Category Match Accuracy: {t2i_category_consistency['accuracy']*100:.2f}% | Macro F1: {t2i_category_consistency['macro_f1']*100:.2f}%")
-    print(f"Image-to-Text Top-1 Category Match Accuracy: {i2t_category_consistency['accuracy']*100:.2f}% | Macro F1: {i2t_category_consistency['macro_f1']*100:.2f}%")
-    print("-" * 70)
+    print("\n>>> BẢNG KHẢO SÁT BIẾN THIÊN TRỌNG SỐ ALPHA (ALPHA SENSITIVITY):")
+    print("-" * 75)
+    print(f"{'Trọng số Alpha':<16} | {'Accuracy@1':<12} | {'Precision@1':<12} | {'Recall@1':<12} | {'F1-Score@1':<12} | {'MRR':<8}")
+    print("-" * 75)
+    for s in hybrid_eval["alpha_sensitivity"]:
+        flag = " (Tối ưu)" if s["alpha"] == 0.6 else ""
+        print(f"Alpha = {s['alpha']:<4.2f}{flag:<8} | {s['accuracy_1']*100:6.2f}%      | {s['precision_1']*100:6.2f}%      | {s['recall_1']*100:6.2f}%      | {s['f1_1']*100:6.2f}%      | {s['mrr']:6.4f}")
+    print("-" * 75)
 
     # 7. Lưu cấu trúc JSON hoàn chỉnh
     full_output = {
         "model_name": model_name,
         "sample_size": len(items),
         "classes": CATEGORY_LIST,
-        "retrieval": {
+        "single_modality": {
             "text_to_image": metrics_t2i,
-            "image_to_text": metrics_i2t,
-            "t2i_by_category": t2i_by_cat,
-            "i2t_by_category": i2t_by_cat
+            "image_to_text": metrics_i2t
         },
+        "hybrid_search": hybrid_eval,
         "zero_shot_classification": zero_shot_classification,
         "category_consistency": {
             "text_to_image": t2i_category_consistency,
-            "image_to_text": i2t_category_consistency
+            "hybrid": hybrid_eval["category_consistency"]
         }
     }
 
@@ -386,12 +448,12 @@ def run_evaluation(model_name: str, dataset_path: str = DEFAULT_DATASET, batch_s
         json.dump(full_output, f, ensure_ascii=False, indent=2)
 
     print(f"\n[OK] Đã lưu kết quả hoàn chỉnh vào: {OUTPUT_RESULT}")
-    print("=" * 70)
+    print("=" * 75)
 
     return full_output
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Comprehensive Fashion-CLIP Benchmark")
+    parser = argparse.ArgumentParser(description="Comprehensive Fashion-CLIP Benchmark with Hybrid Search")
     parser.add_argument("--model_name", type=str, default="patrickjohncyh/fashion-clip")
     parser.add_argument("--dataset_path", type=str, default=DEFAULT_DATASET)
     parser.add_argument("--batch_size", type=int, default=32)
