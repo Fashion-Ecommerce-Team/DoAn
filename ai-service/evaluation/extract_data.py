@@ -7,7 +7,8 @@ if sys.stdout.encoding != 'utf-8':
     sys.stdout.reconfigure(encoding='utf-8')
 
 zip_path = r"C:\Users\msi\.gemini\antigravity\brain\0f2ace13-f22f-44cb-82c1-41b56a759e7b\.user_uploaded\media_1793674789575_085865e0.zip"
-target_dir = r"C:\Users\msi\Documents\DATN\ai-service\training\fashionclip\data"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+target_dir = os.path.join(SCRIPT_DIR, "data")
 
 os.makedirs(target_dir, exist_ok=True)
 

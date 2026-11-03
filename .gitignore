@@ -55,5 +55,5 @@ __pycache__/
 venv/
 ENV/
 
-ai-service/training/fashionclip/data/test_images/
-ai-service/training/fashionclip/data/*.csv
+ai-service/evaluation/data/test_images/
+ai-service/evaluation/data/*.csv
