@@ -10,15 +10,15 @@ import { ProductDetail, ProductVariant } from '@/features/shop/types/product.typ
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store';
 import { toast } from 'sonner';
-import { 
-  Heart, 
-  Ruler, 
-  Truck, 
-  RefreshCcw, 
-  Star, 
-  Plus, 
-  Minus, 
-  Check, 
+import {
+  Heart,
+  Ruler,
+  Truck,
+  RefreshCcw,
+  Star,
+  Plus,
+  Minus,
+  Check,
   ShoppingBag,
   Send,
   MessageSquare,
@@ -32,7 +32,6 @@ export default function ProductDetailPage() {
 
   const { isAuthenticated } = useSelector((state: RootState) => state.auth);
 
-  // Product state
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [selectedImage, setSelectedImage] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<string>('');
@@ -41,20 +40,16 @@ export default function ProductDetailPage() {
   const [isWishlisted, setIsWishlisted] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Size Guide Modal State
   const [sizeGuideOpen, setSizeGuideOpen] = useState<boolean>(false);
 
-  // Reviews State
   const [reviewsSummary, setReviewsSummary] = useState<ProductReviewSummary | null>(null);
   const [selectedRatingFilter, setSelectedRatingFilter] = useState<number | undefined>(undefined);
   const [newRating, setNewRating] = useState<number>(5);
   const [newComment, setNewComment] = useState<string>('');
   const [submittingReview, setSubmittingReview] = useState<boolean>(false);
 
-  // Active Tab for details
   const [activeTab, setActiveTab] = useState<'desc' | 'shipping' | 'reviews'>('desc');
 
-  // Load product detail & reviews
   const loadProduct = useCallback(async () => {
     if (!productId || isNaN(productId)) return;
     setLoading(true);
@@ -64,7 +59,6 @@ export default function ProductDetailPage() {
       const defaultImg = data.primaryImageUrl || data.images?.[0]?.imageUrl || 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=800';
       setSelectedImage(defaultImg);
 
-      // Auto select first variant color/size if available
       if (data.variants && data.variants.length > 0) {
         const firstVariant = data.variants.find((v) => v.stockQuantity > 0) || data.variants[0];
         if (firstVariant.color) setSelectedColor(firstVariant.color);
@@ -87,7 +81,6 @@ export default function ProductDetailPage() {
       });
       setReviewsSummary(summary);
     } catch {
-      // ignore
     }
   }, [productId, selectedRatingFilter]);
 
@@ -103,7 +96,6 @@ export default function ProductDetailPage() {
     checkWishlistStatus();
   }, [loadProduct, loadReviews, checkWishlistStatus]);
 
-  // Wishlist Toggle (hỗ trợ cả khách và người dùng đăng nhập)
   const handleToggleWishlist = async () => {
     try {
       if (isWishlisted) {
@@ -129,7 +121,6 @@ export default function ProductDetailPage() {
     }
   };
 
-  // Submit Review
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAuthenticated) {
@@ -185,7 +176,6 @@ export default function ProductDetailPage() {
     );
   }
 
-  // Lấy tất cả màu sắc và kích cỡ (từ variants hoặc fallback có sẵn trên product)
   const availableColors = Array.from(
     new Set([
       ...(product.variants?.map((v) => v.color).filter(Boolean) || []),
@@ -202,23 +192,20 @@ export default function ProductDetailPage() {
 
   const hasVariants = Boolean(product.variants && product.variants.length > 0);
 
-  // Tìm biến thể khớp với cả màu và size đang chọn
   const selectedVariant: ProductVariant | undefined = hasVariants
     ? product.variants?.find((v) => {
-        const matchColor = !selectedColor || v.color.toLowerCase() === selectedColor.toLowerCase();
-        const matchSize = !selectedSize || v.size.toLowerCase() === selectedSize.toLowerCase();
-        return matchColor && matchSize;
-      })
+      const matchColor = !selectedColor || v.color.toLowerCase() === selectedColor.toLowerCase();
+      const matchSize = !selectedSize || v.size.toLowerCase() === selectedSize.toLowerCase();
+      return matchColor && matchSize;
+    })
     : undefined;
 
-  // Tính số lượng tồn kho chính xác của biến thể
   const currentStock = hasVariants
     ? (selectedVariant ? selectedVariant.stockQuantity : 0)
     : (product.totalStock ?? 0);
 
   const isOutOfStock = currentStock <= 0;
 
-  // Kiểm tra size có tồn tại và còn hàng cho màu đang chọn không
   const checkSizeAvailable = (size: string) => {
     if (!hasVariants) {
       return { exists: true, stock: product.totalStock, isOutOfStock: product.totalStock <= 0 };
@@ -232,7 +219,6 @@ export default function ProductDetailPage() {
     return { exists: true, stock: match.stockQuantity, isOutOfStock: match.stockQuantity <= 0 };
   };
 
-  // Kiểm tra màu có tồn tại và còn hàng không
   const checkColorAvailable = (color: string) => {
     if (!hasVariants) {
       return { exists: true, stock: product.totalStock, isOutOfStock: product.totalStock <= 0 };
@@ -243,7 +229,6 @@ export default function ProductDetailPage() {
     return { exists: true, stock: totalColorStock, isOutOfStock: totalColorStock <= 0 };
   };
 
-  // Hàm chọn màu thông minh: tự động chọn size tương thích nếu size hiện tại không có trong màu mới
   const handleSelectColor = (color: string) => {
     setSelectedColor(color);
     if (hasVariants && selectedSize) {
@@ -251,7 +236,6 @@ export default function ProductDetailPage() {
         (v) => v.color.toLowerCase() === color.toLowerCase() && v.size.toLowerCase() === selectedSize.toLowerCase()
       );
       if (!match || match.stockQuantity <= 0) {
-        // Tìm size đầu tiên còn hàng trong màu này
         const firstInStock = product.variants?.find(
           (v) => v.color.toLowerCase() === color.toLowerCase() && v.stockQuantity > 0
         );
@@ -262,7 +246,6 @@ export default function ProductDetailPage() {
     }
   };
 
-  // Hàm chọn size thông minh: tự động chọn màu tương thích nếu màu hiện tại không có size này
   const handleSelectSize = (size: string) => {
     setSelectedSize(size);
     if (hasVariants && selectedColor) {
@@ -281,7 +264,6 @@ export default function ProductDetailPage() {
     }
   };
 
-  // Pricing
   const formatPrice = (price?: number | null) => {
     if (!price) return '0₫';
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
@@ -295,7 +277,6 @@ export default function ProductDetailPage() {
     ? (hasDiscount ? Math.round(selectedVariant.price * (product.discountPrice! / product.basePrice)) : null)
     : product.discountPrice;
 
-  // Gallery image list
   const galleryImages = [
     product.primaryImageUrl,
     ...(product.images?.map((img) => img.imageUrl) || []),
@@ -326,7 +307,7 @@ export default function ProductDetailPage() {
       {/* 2. Main Product Section */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14">
-          
+
           {/* LEFT: GALLERY IMAGES (7 Cols) */}
           <div className="lg:col-span-7 flex flex-col-reverse md:flex-row gap-4">
             {/* Thumbnail selector */}
@@ -336,9 +317,8 @@ export default function ProductDetailPage() {
                   <button
                     key={idx}
                     onClick={() => setSelectedImage(img)}
-                    className={`w-16 h-20 sm:w-20 sm:h-24 shrink-0 border rounded-xs overflow-hidden transition-all cursor-pointer ${
-                      selectedImage === img ? 'border-black ring-1 ring-black' : 'border-neutral-200 hover:border-neutral-400'
-                    }`}
+                    className={`w-16 h-20 sm:w-20 sm:h-24 shrink-0 border rounded-xs overflow-hidden transition-all cursor-pointer ${selectedImage === img ? 'border-black ring-1 ring-black' : 'border-neutral-200 hover:border-neutral-400'
+                      }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={img} alt={`Thumb ${idx}`} className="w-full h-full object-cover" />
@@ -373,9 +353,8 @@ export default function ProductDetailPage() {
               {/* Quick Wishlist Float Button */}
               <button
                 onClick={handleToggleWishlist}
-                className={`absolute top-4 right-4 w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-md z-10 cursor-pointer ${
-                  isWishlisted ? 'bg-red-500 text-white' : 'bg-white/90 text-neutral-800 hover:bg-black hover:text-white'
-                }`}
+                className={`absolute top-4 right-4 w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-md z-10 cursor-pointer ${isWishlisted ? 'bg-red-500 text-white' : 'bg-white/90 text-neutral-800 hover:bg-black hover:text-white'
+                  }`}
                 title={isWishlisted ? 'Xóa khỏi yêu thích' : 'Thêm vào yêu thích'}
               >
                 <Heart size={18} className={isWishlisted ? 'fill-white' : ''} />
@@ -385,13 +364,13 @@ export default function ProductDetailPage() {
 
           {/* RIGHT: PRODUCT INFO & VARIANT SELECTOR (5 Cols) */}
           <div className="lg:col-span-5 space-y-6">
-            
+
             {/* Brand & Category header */}
             <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
               <span className="text-[11px] font-mono tracking-widest uppercase text-neutral-500">
                 {product.brand?.name || 'SEEME®'} • {product.category?.name || 'STREETWEAR'}
               </span>
-              
+
               {/* Review rating link */}
               {reviewsSummary && (
                 <button
@@ -462,13 +441,12 @@ export default function ProductDetailPage() {
                       <button
                         key={color}
                         onClick={() => handleSelectColor(color!)}
-                        className={`px-3.5 py-2 text-xs font-semibold border rounded-xs transition-all cursor-pointer flex items-center gap-1.5 ${
-                          isSelected
+                        className={`px-3.5 py-2 text-xs font-semibold border rounded-xs transition-all cursor-pointer flex items-center gap-1.5 ${isSelected
                             ? 'bg-black text-white border-black ring-1 ring-black'
                             : colorOutOfStock
-                            ? 'bg-neutral-50 text-neutral-400 border-neutral-200'
-                            : 'bg-white text-neutral-800 border-neutral-300 hover:border-black'
-                        }`}
+                              ? 'bg-neutral-50 text-neutral-400 border-neutral-200'
+                              : 'bg-white text-neutral-800 border-neutral-300 hover:border-black'
+                          }`}
                       >
                         <span>{color}</span>
                         {colorOutOfStock && <span className="text-[10px] text-red-500">(Hết)</span>}
@@ -507,13 +485,12 @@ export default function ProductDetailPage() {
                         key={size}
                         disabled={notAvailable}
                         onClick={() => handleSelectSize(size!)}
-                        className={`min-w-[48px] h-11 px-3 flex items-center justify-center text-xs font-bold border rounded-xs transition-all cursor-pointer ${
-                          isSelected
+                        className={`min-w-[48px] h-11 px-3 flex items-center justify-center text-xs font-bold border rounded-xs transition-all cursor-pointer ${isSelected
                             ? 'bg-black text-white border-black'
                             : notAvailable
-                            ? 'border-neutral-200 text-neutral-300 bg-neutral-50 line-through cursor-not-allowed'
-                            : 'border-neutral-300 text-neutral-800 hover:border-black'
-                        }`}
+                              ? 'border-neutral-200 text-neutral-300 bg-neutral-50 line-through cursor-not-allowed'
+                              : 'border-neutral-300 text-neutral-800 hover:border-black'
+                          }`}
                         title={notAvailable ? 'Size này tạm hết hàng cho màu đã chọn' : `Size ${size}`}
                       >
                         {size}
@@ -555,11 +532,10 @@ export default function ProductDetailPage() {
                 {/* Wishlist Button */}
                 <button
                   onClick={handleToggleWishlist}
-                  className={`flex-1 py-3 px-4 border rounded-xs text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                    isWishlisted
+                  className={`flex-1 py-3 px-4 border rounded-xs text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer ${isWishlisted
                       ? 'border-red-500 text-red-600 bg-red-50/50'
                       : 'border-neutral-300 hover:border-black text-neutral-800'
-                  }`}
+                    }`}
                 >
                   <Heart size={15} className={isWishlisted ? 'fill-red-500' : ''} />
                   {isWishlisted ? 'Đã yêu thích' : 'Thêm vào yêu thích'}
@@ -622,25 +598,22 @@ export default function ProductDetailPage() {
           <div className="flex border-b border-neutral-200 gap-8 justify-center sm:justify-start">
             <button
               onClick={() => setActiveTab('desc')}
-              className={`pb-4 text-xs font-bold uppercase tracking-widest transition-all cursor-pointer border-b-2 ${
-                activeTab === 'desc' ? 'border-black text-black' : 'border-transparent text-neutral-400 hover:text-neutral-800'
-              }`}
+              className={`pb-4 text-xs font-bold uppercase tracking-widest transition-all cursor-pointer border-b-2 ${activeTab === 'desc' ? 'border-black text-black' : 'border-transparent text-neutral-400 hover:text-neutral-800'
+                }`}
             >
               Mô Tả Sản Phẩm
             </button>
             <button
               onClick={() => setActiveTab('reviews')}
-              className={`pb-4 text-xs font-bold uppercase tracking-widest transition-all cursor-pointer border-b-2 flex items-center gap-1.5 ${
-                activeTab === 'reviews' ? 'border-black text-black' : 'border-transparent text-neutral-400 hover:text-neutral-800'
-              }`}
+              className={`pb-4 text-xs font-bold uppercase tracking-widest transition-all cursor-pointer border-b-2 flex items-center gap-1.5 ${activeTab === 'reviews' ? 'border-black text-black' : 'border-transparent text-neutral-400 hover:text-neutral-800'
+                }`}
             >
               Đánh Giá Khách Hàng ({reviewsSummary?.totalReviews || 0})
             </button>
             <button
               onClick={() => setActiveTab('shipping')}
-              className={`pb-4 text-xs font-bold uppercase tracking-widest transition-all cursor-pointer border-b-2 ${
-                activeTab === 'shipping' ? 'border-black text-black' : 'border-transparent text-neutral-400 hover:text-neutral-800'
-              }`}
+              className={`pb-4 text-xs font-bold uppercase tracking-widest transition-all cursor-pointer border-b-2 ${activeTab === 'shipping' ? 'border-black text-black' : 'border-transparent text-neutral-400 hover:text-neutral-800'
+                }`}
             >
               Chính Sách & Bảo Quản
             </button>
@@ -683,7 +656,7 @@ export default function ProductDetailPage() {
           {/* TAB 3: REVIEWS & RATINGS */}
           {activeTab === 'reviews' && (
             <div className="py-8 space-y-10">
-              
+
               {/* Reviews Summary Header */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8 p-6 sm:p-8 bg-neutral-50 border border-neutral-200 rounded-xs">
                 {/* Score */}
@@ -714,9 +687,8 @@ export default function ProductDetailPage() {
                         key={s}
                         type="button"
                         onClick={() => setSelectedRatingFilter(isSelected ? undefined : s)}
-                        className={`flex items-center gap-3 text-xs w-full text-left p-1 rounded-xs transition-colors cursor-pointer ${
-                          isSelected ? 'bg-neutral-200' : 'hover:bg-neutral-100'
-                        }`}
+                        className={`flex items-center gap-3 text-xs w-full text-left p-1 rounded-xs transition-colors cursor-pointer ${isSelected ? 'bg-neutral-200' : 'hover:bg-neutral-100'
+                          }`}
                       >
                         <span className="w-10 font-bold text-neutral-700 flex items-center gap-1">
                           {s} <Star size={11} className="fill-neutral-400 text-neutral-400" />

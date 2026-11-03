@@ -23,7 +23,6 @@ def train_one_epoch(model, dataloader, optimizer, device):
         attention_mask = batch["attention_mask"].to(device)
         pixel_values = batch["pixel_values"].to(device)
 
-        # Forward pass qua CLIP
         outputs = model(
             input_ids=input_ids,
             attention_mask=attention_mask,
