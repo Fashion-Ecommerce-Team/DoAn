@@ -10,6 +10,13 @@ from app.rag.documents.document_sync import (
     sync_policy_documents
 )
 
+from app.rag.chat_history_client import (
+    create_chat_session,
+    check_active_session,
+    get_recent_messages,
+    save_chat_turn
+)
+
 router = APIRouter(
     prefix="/api/v1/ai",
     tags=["RAG Chatbot"]
@@ -78,16 +85,78 @@ def chat(
         if credentials:
             access_token = credentials.credentials
 
+        message = request.message.strip()
+        session_id = request.session_id
+        history = []
+
+        # Kiểm tra câu hỏi
+        if not message:
+            raise HTTPException(
+                status_code=422,
+                detail="Câu hỏi không được để trống."
+            )
+
+        # Không cho phép truy cập phiên khi chưa đăng nhập
+        if session_id is not None and not access_token:
+            raise HTTPException(
+                status_code=401,
+                detail="Vui lòng đăng nhập."
+            )
+
+        # Xử lý lịch sử đối với người dùng đã đăng nhập
+        if access_token:
+
+            # Tạo phiên hội thoại mới
+            if session_id is None:
+
+                session = create_chat_session(
+                    access_token=access_token,
+                    title=message
+                )
+
+                session_id = session["id"]
+
+            else:
+
+                # Kiểm tra quyền sở hữu và trạng thái phiên
+                check_active_session(
+                    session_id=session_id,
+                    access_token=access_token
+                )
+
+            # Lấy 20 tin nhắn gần nhất
+            history = get_recent_messages(
+                session_id=session_id,
+                access_token=access_token
+            )
+
+        print(f"[CHAT SESSION] {session_id}")
+        print(f"[CHAT HISTORY] {len(history)} messages")
+
         # Gemini Function Calling
         reply = chat_with_function_calling(
-            message=request.message.strip(),
-            access_token=access_token
+            message=message,
+            access_token=access_token,
+            history=history
         )
+
+        # Lưu câu hỏi và câu trả lời
+        if access_token and session_id is not None:
+
+            save_chat_turn(
+                session_id=session_id,
+                access_token=access_token,
+                message=message,
+                reply=reply
+            )
+
+            print("[CHAT HISTORY] Saved successfully")
 
         return ChatResponse(
             success=True,
             message="Chatbot trả lời thành công!",
-            reply=reply
+            reply=reply,
+            session_id=session_id
         )
 
     except HTTPException:
