@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -7,6 +8,9 @@ import MultimodalSearchModal from '@/components/shop/search/MultimodalSearchModa
 import { useDispatch } from 'react-redux';
 import { setCredentials } from '@/features/auth/authSlice';
 import { wishlistApi } from '@/features/shop/services/wishlist.api';
+
+// AI Chatbot
+import ChatbotWidget from './chatbot/ChatbotWidget';
 
 export default function ShopLayout({
   children,
@@ -68,6 +72,11 @@ export default function ShopLayout({
         isOpen={searchModalOpen}
         onClose={() => setSearchModalOpen(false)}
       />
+
+      {/* AI Chatbot */}
+      <ChatbotWidget />
+
+    </div>
     </div>
   );
 }
