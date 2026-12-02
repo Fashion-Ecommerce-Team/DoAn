@@ -6,7 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-@Repository
+@Repository("adminRoleRepository")
 public interface RoleRepository extends JpaRepository<Role, Long> {
     boolean existsByNameIgnoreCase(String name);
 
