@@ -17,6 +17,10 @@ import org.springframework.data.repository.query.Param;
 @Repository("adminProductRepository")
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
+    boolean existsBySlug(String slug);
+
+    boolean existsBySlugAndIdNot(String slug, Long id);
+
     @Query("SELECT p FROM AdminProduct p WHERE " +
            "(:keyword IS NULL OR :keyword = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))) AND " +
            "(:categoryId IS NULL OR p.categoryId = :categoryId) AND " +

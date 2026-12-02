@@ -22,7 +22,7 @@ export const getReviewById = async (id: number) => {
 };
 
 export const updateReviewStatus = async (id: number, status: string) => {
-  const response = await apiClient.put<ApiResponse<void>>(`${BASE_URL}/${id}/status`, { status });
+  const response = await apiClient.patch<ApiResponse<void>>(`${BASE_URL}/${id}/status`, { status });
   return response.data;
 };
 

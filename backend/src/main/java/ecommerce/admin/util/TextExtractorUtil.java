@@ -64,6 +64,7 @@ public class TextExtractorUtil {
         if (text == null) return "";
         return text.replace("\r\n", "\n")
                    .replace("\r", "\n")
+                   .replace('\u00A0', ' ')
                    .replaceAll("[\\t\\x0B\\f]", " ")
                    .replaceAll(" +", " ")
                    .replaceAll("\n{3,}", "\n\n")

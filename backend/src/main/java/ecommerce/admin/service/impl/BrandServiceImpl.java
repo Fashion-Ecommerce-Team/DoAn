@@ -34,7 +34,7 @@ public class BrandServiceImpl implements BrandService {
 
         @Override
     public PageResponse<BrandResponse> getList(String search, String status, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
         Specification<Brand> spec = Specification.where(null);
         if (search != null && !search.isEmpty()) {
             spec = spec.and((root, query, cb) -> cb.like(cb.lower(root.get("name")), "%" + search.toLowerCase() + "%"));

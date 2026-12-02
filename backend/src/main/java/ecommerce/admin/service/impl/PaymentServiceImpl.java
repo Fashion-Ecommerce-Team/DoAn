@@ -32,7 +32,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<PaymentResponse> getList(String search, String status, String method, Long orderId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
         Specification<Payment> spec = Specification.where(null);
 
         if (search != null && !search.trim().isEmpty()) {

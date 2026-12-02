@@ -22,6 +22,11 @@ export default function PolicyChunksModal({ open, onOpenChange, policy }: Policy
     toast.success('Đã sao chép nội dung đoạn cắt!');
   };
 
+  const countWords = (text: string) => {
+    if (!text) return 0;
+    return text.trim().split(/\s+/).filter(Boolean).length;
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col p-0 overflow-hidden bg-white rounded-2xl shadow-2xl border border-slate-100">
@@ -35,7 +40,7 @@ export default function PolicyChunksModal({ open, onOpenChange, policy }: Policy
                 Danh sách các đoạn cắt (Chunks Preview)
               </DialogTitle>
               <p className="text-xs text-slate-500 mt-0.5">
-                Chính sách: <span className="font-semibold text-slate-700">{policy.title}</span> ({chunks.length} đoạn)
+                Chính sách: <span className="font-semibold text-slate-700">{policy.title}</span> ({chunks.length} đoạn • Chuẩn BKAI: 200 từ / đoạn, gối đầu 35 từ)
               </p>
             </div>
           </div>
@@ -58,8 +63,11 @@ export default function PolicyChunksModal({ open, onOpenChange, policy }: Policy
                     <span className="font-bold text-[#0099FF] bg-sky-50 px-2 py-0.5 rounded-md">
                       Đoạn #{chunk.chunkIndex + 1}
                     </span>
-                    <span className="text-slate-400">
-                      (Vị trí: {chunk.charStart} - {chunk.charEnd})
+                    <span className="inline-flex items-center text-[11px] font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
+                      {countWords(chunk.chunkText)} từ
+                    </span>
+                    <span className="text-slate-400 text-[11px]">
+                      ({chunk.chunkText?.length || 0} ký tự • vị trí: {chunk.charStart} - {chunk.charEnd})
                     </span>
                   </div>
                   <div className="flex items-center gap-2">

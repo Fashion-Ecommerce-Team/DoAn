@@ -29,6 +29,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
     private final ProductImageRepository productImageRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final ecommerce.admin.service.EmbeddingSyncService embeddingSyncService;
 
     @Override
     public PageResponse<ProductResponse> getAllProducts(
@@ -40,7 +41,7 @@ public class ProductServiceImpl implements ProductService {
             java.math.BigDecimal maxPrice, 
             int page, 
             int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
         Page<Product> productPage = productRepository.findProductsByFilter(
                 keyword, categoryId, gender, status, minPrice, maxPrice, pageable);
         List<ProductResponse> content = productPage.getContent().stream().map(p -> {
@@ -104,7 +105,7 @@ public class ProductServiceImpl implements ProductService {
                 .categoryId(request.getCategoryId())
                 .brandId(request.getBrandId())
                 .name(formatName(request.getName()))
-                .slug(generateSlug(request.getName()))
+                .slug(generateUniqueSlug(request.getName(), null))
                 .description(request.getDescription())
                 .shortDescription(request.getShortDescription())
                 .basePrice(request.getBasePrice())
@@ -125,16 +126,24 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
         p.setCategoryId(request.getCategoryId());
         p.setBrandId(request.getBrandId());
-        p.setName(formatName(request.getName()));
-        p.setSlug(generateSlug(request.getName()));
+        String newName = formatName(request.getName());
+        if (!newName.equals(p.getName()) || p.getSlug() == null || p.getSlug().isBlank()) {
+            p.setSlug(generateUniqueSlug(newName, p.getId()));
+        }
+        p.setName(newName);
         p.setDescription(request.getDescription());
         p.setShortDescription(request.getShortDescription());
         p.setBasePrice(request.getBasePrice());
         p.setDiscountPrice(request.getDiscountPrice());
-        p.setGender(request.getGender());
+        if (request.getGender() != null && !request.getGender().isBlank()) {
+            p.setGender(request.getGender());
+        }
         p.setTags(request.getTags());
 
-        return mapToResponse(productRepository.save(p));
+        p.setUpdatedAt(LocalDateTime.now());
+        Product saved = productRepository.save(p);
+        syncPayloadQuietly(saved.getId());
+        return mapToResponse(saved);
     }
 
     @Override
@@ -144,6 +153,7 @@ public class ProductServiceImpl implements ProductService {
         p.setStatus(EntityStatus.ACTIVE.equals(p.getStatus()) ? EntityStatus.INACTIVE : EntityStatus.ACTIVE);
         p.setUpdatedAt(LocalDateTime.now());
         productRepository.save(p);
+        syncPayloadQuietly(id);
     }
 
     @Override
@@ -153,6 +163,21 @@ public class ProductServiceImpl implements ProductService {
         p.setDeletedAt(LocalDateTime.now());
         p.setStatus(EntityStatus.DELETED);
         productRepository.save(p);
+        try {
+            embeddingSyncService.deleteProduct(id);
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(ProductServiceImpl.class)
+                    .warn("Không thể xóa embedding của sản phẩm {}: {}", id, ex.getMessage());
+        }
+    }
+
+    private void syncPayloadQuietly(Long productId) {
+        try {
+            embeddingSyncService.refreshProductPayload(productId);
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(ProductServiceImpl.class)
+                    .warn("Không thể cập nhật payload embedding của sản phẩm {}: {}", productId, ex.getMessage());
+        }
     }
 
     private ProductResponse mapToResponse(Product p) {
@@ -175,19 +200,36 @@ public class ProductServiceImpl implements ProductService {
         return res;
     }
 
-    private String generateSlug(String name) {
+    /** Slug không chứa timestamp; nếu trùng sẽ thêm hậu tố -2, -3, ... */
+    private String generateUniqueSlug(String name, Long excludeId) {
+        String base = slugify(name);
+        if (base.isEmpty()) {
+            base = "san-pham";
+        }
+        String candidate = base;
+        int i = 2;
+        while (slugExists(candidate, excludeId)) {
+            candidate = base + "-" + i++;
+        }
+        return candidate;
+    }
+
+    private boolean slugExists(String slug, Long excludeId) {
+        return excludeId == null
+                ? productRepository.existsBySlug(slug)
+                : productRepository.existsBySlugAndIdNot(slug, excludeId);
+    }
+
+    private String slugify(String name) {
         if (name == null || name.isBlank()) {
             return "";
         }
-
-        String slug = Normalizer.normalize(name, Normalizer.Form.NFD)
+        return Normalizer.normalize(name, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
                 .toLowerCase()
-                .replaceAll("đ", "d")
+                .replace("đ", "d")
                 .replaceAll("[^a-z0-9]+", "-")
                 .replaceAll("^-|-$", "");
-
-        return slug + "-" + System.currentTimeMillis();
     }
 
     private String formatName(String name) {

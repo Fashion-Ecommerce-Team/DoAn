@@ -10,8 +10,8 @@ import java.util.List;
 
 public class TextChunkerUtil {
 
-    public static final int DEFAULT_CHUNK_SIZE_WORDS = 350;
-    public static final int DEFAULT_OVERLAP_WORDS = 50;
+    public static final int DEFAULT_CHUNK_SIZE_WORDS = 200;
+    public static final int DEFAULT_OVERLAP_WORDS = 35;
 
     @Data
     @Builder
@@ -88,6 +88,10 @@ public class TextChunkerUtil {
         }
     }
 
+    private static boolean isWhitespace(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c);
+    }
+
     /**
      * Tách văn bản thành các từ và lưu lại tọa độ ký tự chính xác
      */
@@ -98,14 +102,14 @@ public class TextChunkerUtil {
 
         while (i < len) {
             // Bỏ qua khoảng trắng
-            while (i < len && Character.isWhitespace(text.charAt(i))) {
+            while (i < len && isWhitespace(text.charAt(i))) {
                 i++;
             }
             if (i >= len) break;
 
             int wordStart = i;
             // Tìm điểm kết thúc của từ
-            while (i < len && !Character.isWhitespace(text.charAt(i))) {
+            while (i < len && !isWhitespace(text.charAt(i))) {
                 i++;
             }
             int wordEnd = i;

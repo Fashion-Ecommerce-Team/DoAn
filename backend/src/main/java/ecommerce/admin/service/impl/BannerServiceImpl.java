@@ -32,7 +32,7 @@ public class BannerServiceImpl implements BannerService {
 
     @Override
     public PageResponse<BannerResponse> getList(String search, String status, String position, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
         Specification<Banner> spec = Specification.where(null);
         if (search != null && !search.isEmpty()) {
             spec = spec

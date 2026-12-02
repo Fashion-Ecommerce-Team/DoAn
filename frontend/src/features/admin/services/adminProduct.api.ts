@@ -56,7 +56,7 @@ export const deleteProduct = async (id: number) => {
 };
 
 export const toggleProductStatus = async (id: number) => {
-  const response = await apiClient.patch<ApiResponse<null>>(`${BASE_URL}/${id}/toggle-status`);
+  const response = await apiClient.patch<ApiResponse<null>>(`${BASE_URL}/${id}/status`);
   return response.data;
 };
 

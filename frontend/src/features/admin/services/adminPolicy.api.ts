@@ -1,5 +1,5 @@
 import apiClient from '@/config/axios';
-import { ApiResponse, PageResponse, PolicyDocumentRequest, PolicyDocumentResponse } from '../types';
+import { ApiResponse, PageResponse, PolicyDocumentRequest, PolicyDocumentResponse, PolicyQdrantOperationResponse } from '../types';
 
 const BASE_URL = '/admin/policies';
 
@@ -88,19 +88,19 @@ export const deletePolicyEmbedding = async (id: number): Promise<PolicyDocumentR
 };
 
 /** Lấy thông tin Qdrant Collection của Policy */
-export const getPolicyQdrantInfo = async (): Promise<any> => {
-  const response = await apiClient.get<ApiResponse<any>>(`${BASE_URL}/qdrant/info`);
+export const getPolicyQdrantInfo = async (): Promise<PolicyQdrantOperationResponse> => {
+  const response = await apiClient.get<ApiResponse<PolicyQdrantOperationResponse>>(`${BASE_URL}/qdrant/info`);
   return response.data.data;
 };
 
 /** Xóa toàn bộ dữ liệu vector Qdrant của Policy và tái tạo collection */
-export const clearPolicyQdrant = async (): Promise<any> => {
-  const response = await apiClient.delete<ApiResponse<any>>(`${BASE_URL}/qdrant/clear`);
+export const clearPolicyQdrant = async (): Promise<PolicyQdrantOperationResponse> => {
+  const response = await apiClient.delete<ApiResponse<PolicyQdrantOperationResponse>>(`${BASE_URL}/qdrant/clear`);
   return response.data.data;
 };
 
 /** Đồng bộ tất cả các chính sách đang ACTIVE lên Qdrant bằng BKAI */
-export const syncAllPolicies = async (): Promise<any> => {
-  const response = await apiClient.post<ApiResponse<any>>(`${BASE_URL}/sync-all`);
+export const syncAllPolicies = async (): Promise<PolicyQdrantOperationResponse> => {
+  const response = await apiClient.post<ApiResponse<PolicyQdrantOperationResponse>>(`${BASE_URL}/sync-all`);
   return response.data.data;
 };

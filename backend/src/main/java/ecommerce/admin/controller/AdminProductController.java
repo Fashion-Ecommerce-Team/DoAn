@@ -44,7 +44,7 @@ public class AdminProductController {
         return ApiResponse.success("Cập nhật thông tin sản phẩm thành công", productService.updateProduct(id, request));
     }
 
-    @PatchMapping("/{id}/toggle-status")
+    @PatchMapping("/{id}/status")
     public ApiResponse<Object> toggleProductStatus(@PathVariable Long id) {
         productService.toggleProductStatus(id);
         return ApiResponse.success("Cập nhật trạng thái sản phẩm thành công", null);

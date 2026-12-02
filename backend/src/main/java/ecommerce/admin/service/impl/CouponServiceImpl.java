@@ -27,7 +27,7 @@ public class CouponServiceImpl implements CouponService {
 
     @Override
     public PageResponse<CouponResponse> getList(String search, String status, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
         Specification<Coupon> spec = Specification.where(null);
         if (search != null && !search.isEmpty()) {
             spec = spec.and((root, query, cb) -> cb.like(cb.lower(root.get("code")), "%" + search.toLowerCase() + "%"));
@@ -46,6 +46,7 @@ public class CouponServiceImpl implements CouponService {
 
     @Override
     public CouponResponse create(CouponRequest request) {
+        validateRules(request);
         if (request.getCode() == null || request.getCode().trim().isEmpty()) {
             throw new IllegalArgumentException("Mã giảm giá không được để trống");
         }
@@ -79,6 +80,7 @@ public class CouponServiceImpl implements CouponService {
 
     @Override
     public CouponResponse update(Long id, CouponRequest request) {
+        validateRules(request);
         Coupon entity = findById(id);
         if (CouponStatus.DELETED.name().equalsIgnoreCase(entity.getStatus())) {
             throw new IllegalArgumentException("Mã giảm giá đã bị xóa, không thể chỉnh sửa!");
@@ -125,7 +127,11 @@ public class CouponServiceImpl implements CouponService {
             throw new IllegalArgumentException("Mã giảm giá đã hết hạn sử dụng, không thể đổi trạng thái!");
         }
 
-        entity.setStatus(status);
+        String normalized = status == null ? "" : status.trim().toUpperCase();
+        if (!"ACTIVE".equals(normalized) && !"INACTIVE".equals(normalized)) {
+            throw new IllegalArgumentException("Trạng thái mã giảm giá chỉ được là ACTIVE hoặc INACTIVE");
+        }
+        entity.setStatus(normalized);
         repository.save(entity);
     }
 
@@ -136,6 +142,16 @@ public class CouponServiceImpl implements CouponService {
         repository.save(entity);
     }
 
+    private void validateRules(CouponRequest r) {
+        String type = r.getDiscountType() == null ? "" : r.getDiscountType().toUpperCase();
+        if (type.startsWith("PERCENT") && r.getDiscountValue() != null
+                && r.getDiscountValue().compareTo(new BigDecimal("100")) > 0) {
+            throw new IllegalArgumentException("Giảm theo phần trăm không được vượt quá 100%");
+        }
+        if (r.getStartDate() != null && r.getEndDate() != null && !r.getEndDate().isAfter(r.getStartDate())) {
+            throw new IllegalArgumentException("Ngày kết thúc phải sau ngày bắt đầu");
+        }
+    }
     private Coupon findById(Long id) { 
         return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Coupon not found with id " + id)); 
     }

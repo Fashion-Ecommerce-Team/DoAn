@@ -50,7 +50,7 @@ public class PolicyServiceImpl implements PolicyService {
     @Override
     public PageResponse<PolicyDocumentResponse> getList(String search, String category, String status, int page,
             int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("id").descending());
         Specification<PolicyDocument> spec = (root, query, cb) -> {
             var predicates = cb.conjunction();
             if (search != null && !search.isBlank()) {
@@ -80,8 +80,12 @@ public class PolicyServiceImpl implements PolicyService {
     public PolicyDocumentResponse getById(Long id) {
         PolicyDocument doc = documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu chính sách #" + id));
-        PolicyDocumentResponse response = PolicyDocumentResponse.from(doc);
         List<PolicyChunk> chunks = chunkRepository.findByDocumentIdOrderByChunkIndexAsc(id);
+        if (chunks.isEmpty() && doc.getContent() != null && !doc.getContent().isBlank()) {
+            processChunking(doc);
+            chunks = chunkRepository.findByDocumentIdOrderByChunkIndexAsc(id);
+        }
+        PolicyDocumentResponse response = PolicyDocumentResponse.from(doc);
         response.setChunks(chunks.stream().map(PolicyChunkResponse::from).toList());
         return response;
     }
@@ -98,7 +102,7 @@ public class PolicyServiceImpl implements PolicyService {
             throw new IllegalArgumentException("Chính sách với tiêu đề '" + title + "' đã tồn tại!");
         }
 
-        String rawContent = request.getContent() != null ? request.getContent().trim() : "";
+        String rawContent = request.getContent() != null ? TextExtractorUtil.cleanText(request.getContent()) : "";
         String fileUrl = null;
         String fileName = null;
 
@@ -195,8 +199,8 @@ public class PolicyServiceImpl implements PolicyService {
             } catch (Exception e) {
                 throw new RuntimeException("Xử lý file mới thất bại: " + e.getMessage());
             }
-        } else if (request.getContent() != null && !request.getContent().trim().equals(doc.getContent())) {
-            doc.setContent(request.getContent().trim());
+        } else if (request.getContent() != null && !TextExtractorUtil.cleanText(request.getContent()).equals(doc.getContent())) {
+            doc.setContent(TextExtractorUtil.cleanText(request.getContent()));
             contentChanged = true;
         }
 
@@ -272,6 +276,9 @@ public class PolicyServiceImpl implements PolicyService {
     @Override
     @Transactional
     public PolicyDocumentResponse syncEmbedding(Long id) {
+        PolicyDocument doc = documentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu chính sách #" + id));
+        rechunkDocument(doc);
         syncEmbeddingInternal(id);
         return getById(id);
     }
@@ -369,6 +376,7 @@ public class PolicyServiceImpl implements PolicyService {
 
         for (PolicyDocument doc : activeDocs) {
             try {
+                rechunkDocument(doc);
                 syncEmbeddingInternal(doc.getId());
                 successDocs++;
             } catch (Exception e) {
@@ -438,6 +446,16 @@ public class PolicyServiceImpl implements PolicyService {
             doc.setEmbeddingStatus("FAILED");
         }
         documentRepository.save(doc);
+    }
+
+    private void rechunkDocument(PolicyDocument doc) {
+        if (doc == null || doc.getId() == null) return;
+        try {
+            qdrantClient.deleteByFilter(policyCollection, "document_id", doc.getId());
+        } catch (Exception ignored) {
+        }
+        chunkRepository.deleteByDocumentId(doc.getId());
+        processChunking(doc);
     }
 
     private void processChunking(PolicyDocument doc) {

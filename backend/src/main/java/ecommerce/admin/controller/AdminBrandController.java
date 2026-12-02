@@ -1,5 +1,9 @@
 package ecommerce.admin.controller;
 
+import jakarta.validation.Valid;
+import ecommerce.admin.dto.request.StatusRequest;
+import ecommerce.admin.dto.request.UserRoleRequest;
+
 import ecommerce.admin.dto.request.BrandRequest;
 import ecommerce.admin.dto.response.BrandResponse;
 import ecommerce.admin.service.BrandService;
@@ -33,19 +37,19 @@ public class AdminBrandController {
     }
 
     @PostMapping
-    public ApiResponse<BrandResponse> create(@RequestBody BrandRequest request) {
+    public ApiResponse<BrandResponse> create(@Valid @RequestBody BrandRequest request) {
         return ApiResponse.success("Tạo thương hiệu thành công", service.create(request));
     }
 
     @PutMapping("/{id}")
-    public ApiResponse<BrandResponse> update(@PathVariable Long id, @RequestBody BrandRequest request) {
+    public ApiResponse<BrandResponse> update(@PathVariable Long id, @Valid @RequestBody BrandRequest request) {
         return ApiResponse.success("Cập nhật thương hiệu thành công", service.update(id, request));
     }
 
     @PatchMapping("/{id}/status")
     public ApiResponse<Void> updateStatus(@PathVariable Long id,
-            @RequestBody Map<String, String> payload) {
-        service.updateStatus(id, payload.get("status"));
+            @Valid @RequestBody StatusRequest payload) {
+        service.updateStatus(id, payload.getStatus());
         return ApiResponse.success("Cập nhật trạng thái thương hiệu thành công", null);
     }
 

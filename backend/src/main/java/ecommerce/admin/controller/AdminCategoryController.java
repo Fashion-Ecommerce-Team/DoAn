@@ -1,5 +1,9 @@
 package ecommerce.admin.controller;
 
+import jakarta.validation.Valid;
+import ecommerce.admin.dto.request.StatusRequest;
+import ecommerce.admin.dto.request.UserRoleRequest;
+
 import ecommerce.admin.dto.request.CategoryRequest;
 import ecommerce.admin.dto.response.CategoryResponse;
 import ecommerce.admin.service.CategoryService;
@@ -33,18 +37,18 @@ public class AdminCategoryController {
     }
 
     @PostMapping
-    public ApiResponse<CategoryResponse> create(@RequestBody CategoryRequest request) {
+    public ApiResponse<CategoryResponse> create(@Valid @RequestBody CategoryRequest request) {
         return ApiResponse.success("Tạo danh mục thành công", service.create(request));
     }
 
     @PutMapping("/{id}")
-    public ApiResponse<CategoryResponse> update(@PathVariable Long id, @RequestBody CategoryRequest request) {
+    public ApiResponse<CategoryResponse> update(@PathVariable Long id, @Valid @RequestBody CategoryRequest request) {
         return ApiResponse.success("Cập nhật danh mục thành công", service.update(id, request));
     }
 
     @PatchMapping("/{id}/status")
-    public ApiResponse<Void> updateStatus(@PathVariable Long id, @RequestBody Map<String, String> payload) {
-        service.updateStatus(id, payload.get("status"));
+    public ApiResponse<Void> updateStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest payload) {
+        service.updateStatus(id, payload.getStatus());
         return ApiResponse.success("Cập nhật trạng thái danh mục thành công", null);
     }
 
