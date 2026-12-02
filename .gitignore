@@ -59,6 +59,8 @@ __pycache__/
 *$py.class
 .pytest_cache/
 *.npz
+!ai-service/evaluation/data/test_embeddings.npz
+!ai-service/tunning/checkpoints/kd_projection_weights.npz
 ai-service/.venv/
 ai-service/venv/
 ai-service/env/
