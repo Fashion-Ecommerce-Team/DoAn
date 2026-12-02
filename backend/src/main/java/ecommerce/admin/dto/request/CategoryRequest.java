@@ -1,7 +1,7 @@
 package ecommerce.admin.dto.request;
 
+import jakarta.validation.constraints.*;
 import lombok.*;
-import java.time.LocalDateTime;
 
 @Getter
 @Setter
@@ -9,11 +9,21 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @Builder
 public class CategoryRequest {
+    @NotBlank(message = "Tên danh mục không được để trống")
+    @Size(max = 255, message = "Tên danh mục tối đa 255 ký tự")
     private String name;
-    private Long parentId;
-    private String slug;
-    private String description;
-    private String icon;
-    private String status;
 
+    private Long parentId;
+
+    @Size(max = 255, message = "Slug tối đa 255 ký tự")
+    private String slug;
+
+    @Size(max = 2000, message = "Mô tả tối đa 2000 ký tự")
+    private String description;
+
+    @Size(max = 255, message = "Icon tối đa 255 ký tự")
+    private String icon;
+
+    @Pattern(regexp = "ACTIVE|INACTIVE", message = "Trạng thái chỉ được là ACTIVE hoặc INACTIVE")
+    private String status;
 }

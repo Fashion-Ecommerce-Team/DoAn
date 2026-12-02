@@ -781,22 +781,32 @@ export default function AdminDashboard() {
 
       {/* Row 3: Top Selling Products (Donut / Pie Chart + Ranking Breakdown) */}
       <Card className="border border-slate-200/80 shadow-xs">
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-slate-100 gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#0099FF] border border-sky-200 flex items-center justify-center">
-                <Award className="w-4 h-4" />
+        <CardHeader className="flex flex-col lg:flex-row lg:items-center lg:justify-between pb-4 border-b border-slate-100 gap-3">
+          <div className="flex items-center justify-between gap-4 flex-1">
+            <div>
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#0099FF] border border-sky-200 flex items-center justify-center">
+                  <Award className="w-4 h-4" />
+                </div>
+                <CardTitle className="text-base font-bold text-slate-900">
+                  Biểu đồ tỷ trọng top sản phẩm bán chạy nhất
+                </CardTitle>
               </div>
-              <CardTitle className="text-base font-bold text-slate-900">
-                Biểu đồ tỷ trọng top sản phẩm bán chạy nhất
-              </CardTitle>
+              <CardDescription className="mt-0.5">
+                Cơ cấu và số lượng bán ra của {topProductsChartData.length} mặt hàng được ưa chuộng nhất toàn hệ thống
+              </CardDescription>
             </div>
-            <CardDescription className="mt-0.5">
-              Cơ cấu và số lượng bán ra của {topProductsChartData.length} mặt hàng được ưa chuộng nhất toàn hệ thống
-            </CardDescription>
+
+            {/* Con số tổng đưa lên đầu góc Header giống các biểu đồ tròn khác */}
+            <div className="text-right">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Tổng đã bán</span>
+              <span className="text-sm sm:text-base font-black text-[#0099FF]">
+                {totalTopSold.toLocaleString('vi-VN')} <span className="text-xs font-bold text-slate-500">SP</span>
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 self-end sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2.5 self-end lg:self-auto">
             {/* Top Quantity Filter Pills */}
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
               {[
@@ -964,9 +974,9 @@ export default function AdminDashboard() {
             <div className="w-full">
               {topProductsChartData.length > 0 ? (
                 <div className="grid gap-6 lg:grid-cols-12 items-center">
-                  {/* Left: Donut Chart with center metric */}
+                  {/* Left: Donut Chart (Tâm rỗng thoáng, đồng bộ với các biểu đồ tròn khác) */}
                   <div className="lg:col-span-5 flex flex-col items-center justify-center relative py-2">
-                    <div className="h-[300px] w-full max-w-[340px] relative">
+                    <div className="h-[280px] w-full max-w-[320px] relative">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <Pie
@@ -975,8 +985,8 @@ export default function AdminDashboard() {
                             nameKey="name"
                             cx="50%"
                             cy="50%"
-                            innerRadius={70}
-                            outerRadius={110}
+                            innerRadius={65}
+                            outerRadius={105}
                             paddingAngle={3}
                             cornerRadius={6}
                           >
@@ -1019,19 +1029,6 @@ export default function AdminDashboard() {
                           />
                         </PieChart>
                       </ResponsiveContainer>
-
-                      {/* Center Stats in Donut Hole */}
-                      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Tổng đã bán
-                        </span>
-                        <span className="text-2xl font-black text-slate-900 tracking-tight mt-0.5">
-                          {totalTopSold.toLocaleString('vi-VN')}
-                        </span>
-                        <span className="text-[10px] font-semibold text-[#0099FF] mt-0.5">
-                          Top {topProductsChartData.length} sản phẩm
-                        </span>
-                      </div>
                     </div>
                   </div>
 

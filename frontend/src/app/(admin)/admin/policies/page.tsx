@@ -18,7 +18,7 @@ import {
   clearPolicyQdrant,
   syncAllPolicies,
 } from '@/features/admin/services';
-import { PolicyDocumentResponse } from '@/features/admin/types';
+import { PolicyDocumentResponse, PolicyQdrantOperationResponse } from '@/features/admin/types';
 
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
@@ -36,11 +36,9 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   BookOpen,
   CheckCircle2,
   Clock,
-  AlertTriangle,
   Database,
   Trash2,
   Cpu,
@@ -80,7 +78,7 @@ export default function PoliciesPage() {
   const [syncingAll, setSyncingAll] = useState(false);
 
   // Qdrant Info
-  const [qdrantInfo, setQdrantInfo] = useState<any>(null);
+  const [qdrantInfo, setQdrantInfo] = useState<PolicyQdrantOperationResponse | null>(null);
   const [loadingQdrant, setLoadingQdrant] = useState(false);
 
   const loadQdrantInfo = useCallback(async () => {
@@ -223,8 +221,7 @@ export default function PoliciesPage() {
   const syncedCount = policies.filter((p) => p.embeddingStatus === 'SYNCED').length;
   const pendingCount = policies.filter((p) => p.embeddingStatus === 'PENDING' || p.needsResync).length;
 
-  const qdrantPoints = qdrantInfo?.points_count ?? qdrantInfo?.vectors_count ?? 0;
-  const qdrantStatus = qdrantInfo?.status || 'ACTIVE';
+  const qdrantPoints = Number(qdrantInfo?.points_count ?? qdrantInfo?.vectors_count ?? 0);
 
   return (
     <div className="space-y-6">
@@ -284,6 +281,9 @@ export default function PoliciesPage() {
           </span>
           <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
             768 chiều
+          </span>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200">
+            Chunk: 200 từ (overlap 35 từ)
           </span>
         </div>
 

@@ -40,7 +40,7 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     public PageResponse<ReviewResponse> getList(String search, String status, Long productId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
         Specification<Review> spec = Specification.where(null);
 
         if (search != null && !search.trim().isEmpty()) {
@@ -94,7 +94,11 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     public void updateStatus(Long id, String status) {
         Review entity = findById(id);
-        entity.setStatus(status);
+        String normalized = status == null ? "" : status.trim().toUpperCase();
+        if (!java.util.Set.of("PUBLISHED", "APPROVED", "ACTIVE", "PENDING", "REJECTED", "HIDDEN").contains(normalized)) {
+            throw new IllegalArgumentException("Trạng thái đánh giá không hợp lệ: " + status);
+        }
+        entity.setStatus(normalized);
         repository.save(entity);
     }
 

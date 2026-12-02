@@ -40,3 +40,13 @@ export interface PolicyDocumentRequest {
   content?: string;
   isActive?: boolean;
 }
+
+export interface PolicyQdrantOperationResponse {
+  message?: string;
+  successCount?: number;
+  totalActive?: number;
+  status?: string;
+  points_count?: number;
+  vectors_count?: number;
+  [key: string]: unknown;
+}

@@ -7,6 +7,7 @@ import {
   Tag,
   TicketPercent,
   Users,
+  ShieldCheck,
   Star,
   Sparkles,
   BookOpen,
@@ -57,7 +58,8 @@ export const ADMIN_NAVIGATION: AdminNavGroup[] = [
   {
     groupTitle: 'HỆ THỐNG & NGƯỜI DÙNG',
     items: [
-      { name: 'Khách hàng', href: '/admin/users', icon: Users },
+      { name: 'Người dùng', href: '/admin/users', icon: Users },
+      { name: 'Vai trò & Phân quyền', href: '/admin/roles', icon: ShieldCheck },
     ],
   },
   {

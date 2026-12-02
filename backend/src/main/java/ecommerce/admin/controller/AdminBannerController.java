@@ -1,5 +1,9 @@
 package ecommerce.admin.controller;
 
+import jakarta.validation.Valid;
+import ecommerce.admin.dto.request.StatusRequest;
+import ecommerce.admin.dto.request.UserRoleRequest;
+
 import ecommerce.admin.dto.request.BannerRequest;
 import ecommerce.admin.dto.response.BannerResponse;
 import ecommerce.admin.service.BannerService;
@@ -46,8 +50,8 @@ public class AdminBannerController {
 
     @PatchMapping("/{id}/status")
     public ApiResponse<Void> updateStatus(@PathVariable Long id,
-            @RequestBody Map<String, String> payload) {
-        service.updateStatus(id, payload.get("status"));
+            @Valid @RequestBody StatusRequest payload) {
+        service.updateStatus(id, payload.getStatus());
         return ApiResponse.success("Cập nhật trạng thái banner thành công", null);
     }
 

@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PolicyDocumentRequest, PolicyDocumentResponse } from '../../types';
 import { createPolicy, updatePolicy } from '../../services';
 import { toast } from 'sonner';
-import { UploadCloud, FileText, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { UploadCloud, FileText, CheckCircle2, X } from 'lucide-react';
 
 interface PolicyFormDialogProps {
   open: boolean;

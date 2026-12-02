@@ -15,6 +15,22 @@ public enum OrderStatus {
     }
 
     /**
+     * Luong trang thai hop le: PENDING -> CONFIRMED -> SHIPPED -> COMPLETED.
+     * CANCELLED chi tu PENDING/CONFIRMED. COMPLETED va CANCELLED la trang thai cuoi.
+     */
+    public boolean canTransitionTo(OrderStatus target) {
+        if (target == null) {
+            return false;
+        }
+        return switch (this) {
+            case PENDING -> target == CONFIRMED || target == CANCELLED;
+            case CONFIRMED -> target == SHIPPED || target == CANCELLED;
+            case SHIPPED -> target == COMPLETED;
+            case COMPLETED, CANCELLED -> false;
+        };
+    }
+
+    /**
      * Chuyển đổi an toàn từ chuỗi String sang OrderStatus (hỗ trợ không phân biệt
      * hoa thường)
      */

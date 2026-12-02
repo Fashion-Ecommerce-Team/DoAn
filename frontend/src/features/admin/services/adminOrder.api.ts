@@ -1,4 +1,4 @@
-﻿import apiClient from '@/config/axios';
+import apiClient from '@/config/axios';
 import { ApiResponse, PageResponse } from '../types';
 import { OrderResponse, OrderStatusHistoryItem } from '../types';
 
@@ -27,12 +27,12 @@ export const getOrderHistory = async (id: number) => {
 };
 
 export const updateOrderStatus = async (id: number, status: string, note?: string) => {
-  const response = await apiClient.put<ApiResponse<OrderResponse>>(`${BASE_URL}/${id}/status`, { status, note });
+  const response = await apiClient.patch<ApiResponse<OrderResponse>>(`${BASE_URL}/${id}/status`, { status, note });
   return response.data.data;
 };
 
 export const cancelOrder = async (id: number, reason?: string) => {
-  const response = await apiClient.put<ApiResponse<void>>(`${BASE_URL}/${id}/cancel`, reason ? { reason } : undefined);
+  const response = await apiClient.patch<ApiResponse<void>>(`${BASE_URL}/${id}/cancel`, reason ? { reason } : undefined);
   return response.data;
 };
 

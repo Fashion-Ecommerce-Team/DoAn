@@ -365,20 +365,20 @@ CREATE TABLE embedding_sync_log (
 );
 
 
--- Báº¢NG 20: policy_documents
+-- BẢNG 20: policy_documents (Tài liệu chính sách cửa hàng phục vụ RAG)
 CREATE TABLE policy_documents (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     title VARCHAR(255) NOT NULL,
     slug VARCHAR(255) UNIQUE,
-    content LONGTEXT NOT NULL,
-    file_name VARCHAR(255) NULL,
-    file_url VARCHAR(500) NULL,
-    category VARCHAR(50) NOT NULL,
-    version INT DEFAULT 1,
-    is_active BOOLEAN DEFAULT TRUE,
-    chunk_count INT DEFAULT 0,
-    embedding_status VARCHAR(20) DEFAULT 'PENDING',
-    needs_resync BOOLEAN DEFAULT FALSE,
+    content LONGTEXT NOT NULL,                      -- Toàn bộ nội dung văn bản chính sách (dạng text thô/trích xuất từ file)
+    file_name VARCHAR(255) NULL,                     -- Tên file đính kèm gốc (.pdf, .docx, .txt)
+    file_url TEXT NULL,                             -- Đường dẫn file đã lưu trữ trên Cloudinary
+    category VARCHAR(50) NOT NULL,                  -- Phân loại: RETURN, WARRANTY, SHIPPING, PAYMENT, GENERAL
+    version INT DEFAULT 1,                          -- Phiên bản tài liệu (tăng dần khi sửa nội dung)
+    is_active BOOLEAN DEFAULT TRUE,                 -- Trạng thái kích hoạt (TRUE: đang áp dụng)
+    chunk_count INT DEFAULT 0,                      -- Tổng số đoạn cắt (chunks) được tạo ra từ tài liệu này
+    embedding_status VARCHAR(20) DEFAULT 'PENDING', -- Trạng thái vector hóa: PENDING, SYNCED, PARTIAL, FAILED
+    needs_resync BOOLEAN DEFAULT FALSE,             -- Đánh dấu tài liệu có thay đổi cần đồng bộ lại lên Qdrant
     created_by BIGINT NULL,
     updated_by BIGINT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -388,16 +388,16 @@ CREATE TABLE policy_documents (
 );
 
 
--- Báº¢NG 21: policy_chunks
+-- BẢNG 21: policy_chunks (Các đoạn cắt văn bản phục vụ nạp vector Qdrant & tìm kiếm RAG)
 CREATE TABLE policy_chunks (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    document_id BIGINT NOT NULL,
-    chunk_text LONGTEXT NOT NULL,
-    chunk_index INT NOT NULL,
-    char_start INT NOT NULL DEFAULT 0,
-    char_end INT NOT NULL DEFAULT 0,
-    qdrant_point_id VARCHAR(255),
-    is_embedded BOOLEAN DEFAULT FALSE,
+    document_id BIGINT NOT NULL,                    -- Khóa ngoại liên kết tới tài liệu gốc policy_documents(id)
+    chunk_text LONGTEXT NOT NULL,                   -- Nội dung đoạn cắt chuẩn BKAI Bi-Encoder (200 từ, gối đầu 35 từ)
+    chunk_index INT NOT NULL,                       -- Thứ tự của đoạn cắt trong tài liệu (0, 1, 2...)
+    char_start INT NOT NULL DEFAULT 0,              -- Vị trí ký tự bắt đầu của đoạn trong văn bản gốc
+    char_end INT NOT NULL DEFAULT 0,                -- Vị trí ký tự kết thúc của đoạn trong văn bản gốc
+    qdrant_point_id VARCHAR(255) NULL,              -- Point UUID trên Vector Database Qdrant
+    is_embedded BOOLEAN DEFAULT FALSE,              -- Đã được sinh vector 768 chiều và nạp lên Qdrant chưa
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (document_id) REFERENCES policy_documents(id) ON DELETE CASCADE,
     INDEX idx_chunk_doc (document_id, chunk_index),
@@ -434,6 +434,17 @@ CREATE TABLE chat_messages (
     FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE,
     INDEX idx_msg_session (session_id, created_at)
 );
+
+
+-- ============================================================
+-- PHẦN BỔ SUNG: CÁC LỆNH MIGRATION CẬP NHẬT DATABASE HIỆN HỮU
+-- ============================================================
+-- Đảm bảo dung lượng LONGTEXT cho tài liệu chính sách và các đoạn cắt RAG
+-- (Khắc phục triệt để lỗi MySQL VARCHAR(255) cắt cụt văn bản khi Hibernate ddl-auto=update)
+ALTER TABLE policy_documents MODIFY COLUMN content LONGTEXT NOT NULL;
+ALTER TABLE policy_documents MODIFY COLUMN file_url TEXT NULL;
+ALTER TABLE policy_chunks MODIFY COLUMN chunk_text LONGTEXT NOT NULL;
+
 
 
 

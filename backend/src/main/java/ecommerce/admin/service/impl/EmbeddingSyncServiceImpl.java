@@ -41,13 +41,13 @@ public class EmbeddingSyncServiceImpl implements EmbeddingSyncService {
 
     @Override
     public PageResponse<EmbeddingLogResponse> getList(String status, Long productId, int page, int size) {
-        var pageable = PageRequest.of(page, size, Sort.by("updatedAt").descending());
+        var pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("updatedAt").descending());
         return PageResponse.of(logRepo.filter(status, productId, pageable).map(EmbeddingLogResponse::from));
     }
 
     @Override
     public PageResponse<ecommerce.admin.dto.response.MissingEmbeddingProductResponse> getMissingProducts(String keyword, int page, int size) {
-        var pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        var pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("id").descending());
         return PageResponse.of(productRepo.findProductsWithoutEmbedding(keyword, pageable)
                 .map(ecommerce.admin.dto.response.MissingEmbeddingProductResponse::from));
     }

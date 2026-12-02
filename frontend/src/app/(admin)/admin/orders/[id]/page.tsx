@@ -290,6 +290,38 @@ export default function OrderDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Cột trái rộng (2/3): Danh sách sản phẩm + Lịch sử trạng thái */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Card Thông tin hủy nếu đơn hàng bị hủy */}
+          {order.status === 'CANCELLED' && (
+            <Card className="border border-slate-200 shadow-sm overflow-hidden">
+              <CardHeader className="py-3.5 border-b bg-rose-50/60 flex flex-row items-center justify-between">
+                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <XCircle className="w-4 h-4 text-rose-600" />
+                  Thông tin hủy đơn hàng
+                </CardTitle>
+                <Badge variant="outline" className="border-rose-200 text-rose-700 bg-white text-xs font-semibold">
+                  Đã hủy
+                </Badge>
+              </CardHeader>
+              <CardContent className="p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <span className="text-xs text-slate-500 font-medium block">Thời gian hủy:</span>
+                    <span className="text-sm font-semibold text-slate-900 flex items-center gap-1.5 mt-1">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      {formatDate(order.cancelledAt || order.updatedAt || order.createdAt)}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-xs text-slate-500 font-medium block">Lý do hủy đơn hàng:</span>
+                    <div className="mt-1 p-3 rounded-lg border border-rose-200/80 bg-rose-50/40 text-sm font-medium text-slate-800 leading-relaxed">
+                      {order.cancelReason || 'Quản trị viên chuyển trạng thái Hủy đơn hàng'}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Card Danh sách sản phẩm */}
           <Card className="border-slate-200 shadow-sm">
             <CardHeader className="border-b bg-slate-50/50 py-3.5">
@@ -460,30 +492,6 @@ export default function OrderDetailPage() {
               )}
             </CardContent>
           </Card>
-
-          {/* Card Thông tin hủy nếu đơn hàng bị hủy */}
-          {order.status === 'CANCELLED' && (
-            <Card className="border-red-200 bg-red-50/60 shadow-sm">
-              <CardHeader className="py-3.5 border-b border-red-100">
-                <CardTitle className="text-sm font-bold text-red-700 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-red-600" />
-                  Thông tin hủy đơn hàng
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-4 space-y-2 text-sm">
-                <div className="flex items-center gap-2 text-slate-700">
-                  <span className="font-semibold text-slate-900">Thời gian hủy:</span>
-                  <span className="font-medium text-red-700">{formatDate(order.cancelledAt || order.updatedAt || order.createdAt)}</span>
-                </div>
-                <div className="flex items-start gap-2 text-slate-700">
-                  <span className="font-semibold text-slate-900">Lý do hủy:</span>
-                  <span className="font-medium text-red-800 bg-white px-2 py-1 rounded border border-red-200 inline-block">
-                    {order.cancelReason || 'Hủy bởi Quản trị viên'}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-          )}
         </div>
 
         {/* Cột phải (1/3): Quản lý trạng thái, Khách hàng & Địa chỉ giao hàng */}
