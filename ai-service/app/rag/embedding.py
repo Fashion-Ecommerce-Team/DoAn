@@ -1,19 +1,10 @@
 import os
-from pathlib import Path
+from functools import lru_cache
 
 from dotenv import load_dotenv
+from sentence_transformers import SentenceTransformer
 
 load_dotenv()
-
-cache_dir = os.getenv(
-    "HF_HOME",
-    "D:/AIModels/huggingface"
-)
-Path(cache_dir).mkdir(parents=True, exist_ok=True)
-os.environ["HF_HOME"] = cache_dir
-
-from functools import lru_cache
-from sentence_transformers import SentenceTransformer
 
 
 MODEL_NAME = os.getenv(
@@ -24,10 +15,7 @@ MODEL_NAME = os.getenv(
 
 @lru_cache(maxsize=1)
 def get_embedding_model():
-    return SentenceTransformer(
-        MODEL_NAME,
-        cache_folder=cache_dir
-    )
+    return SentenceTransformer(MODEL_NAME)
 
 
 def embed_text(text: str) -> list[float]:

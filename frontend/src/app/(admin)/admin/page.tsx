@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
+import { useSelector } from 'react-redux';
+import { RootState } from '@/store';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@admin/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@admin/components/ui/table';
 import {
@@ -97,6 +99,7 @@ const PIE_COLORS = [
 ];
 
 export default function AdminDashboard() {
+  const { user } = useSelector((state: RootState) => state.auth);
   const [stats, setStats] = useState<DashboardStatsResponse | null>(null);
   const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
   const [topProducts, setTopProducts] = useState<TopSellingProduct[]>([]);
@@ -328,9 +331,9 @@ export default function AdminDashboard() {
     <div className="space-y-7">
       {/* Page Header */}
       <AdminPageHeader
-        title="Bảng điều khiển kinh doanh"
-        description="Tổng quan số liệu kinh doanh, tăng trưởng người dùng mới, tiến độ đơn hàng và phân tích doanh thu thời gian thực."
-        badge="Dữ liệu trực tiếp"
+        title={user?.fullName ? `Xin chào, ${user.fullName}` : 'Bảng điều khiển kinh doanh'}
+        description="Bảng điều khiển kinh doanh — Tổng quan số liệu doanh thu, tăng trưởng người dùng mới, tiến độ đơn hàng và phân tích thời gian thực."
+        badge={user?.role ? user.role.replace(/^ROLE_/, '') : 'Dữ liệu trực tiếp'}
       >
         <div className="flex items-center gap-2.5">
           <Link

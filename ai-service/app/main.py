@@ -140,6 +140,13 @@ def health_check():
         "version": settings.VERSION,
         "fashionclip_model": model.model_name,
         "fashionclip_dimension": settings.VECTOR_DIMENSION,
+        "hybrid_image_weight": settings.HYBRID_IMAGE_WEIGHT,
+        "kd_projection_loaded": model.kd_img_proj is not None,
+        "tuning_params": {
+            "lambda_img": settings.TUNING_LAMBDA_IMG,
+            "beta_img": settings.TUNING_BETA_IMG,
+            "k_svd": settings.TUNING_K_SVD,
+        },
         "bkai_model": settings.BKAI_MODEL_NAME,
         "bkai_dimension": settings.BKAI_VECTOR_DIMENSION,
         "device": model.device,

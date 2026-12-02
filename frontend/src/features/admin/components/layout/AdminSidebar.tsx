@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ShieldCheck, LogOut, Store, X, Sparkles } from 'lucide-react';
@@ -20,6 +21,18 @@ export default function AdminSidebar({ mobileOpen = false, onCloseMobile }: Admi
   const router = useRouter();
   const dispatch = useDispatch();
   const { user } = useSelector((state: RootState) => state.auth);
+  const [avatarError, setAvatarError] = useState(false);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [user?.avatarUrl]);
+
+  const initials = (user?.fullName || 'AD')
+    .split(' ')
+    .filter(Boolean)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 
   const handleAdminLogout = () => {
     dispatch(logout());
@@ -107,9 +120,18 @@ export default function AdminSidebar({ mobileOpen = false, onCloseMobile }: Admi
       {/* Admin Profile Footer */}
       <div className="p-3 border-t border-slate-100 bg-slate-50/50">
         <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
-          <div className="relative w-8 h-8 rounded-lg bg-gradient-to-tr from-[#0099FF] to-[#0077cc] flex items-center justify-center text-white font-bold text-xs ring-2 ring-sky-100 shadow-xs flex-shrink-0">
-            <ShieldCheck className="w-4 h-4 text-white" />
-          </div>
+          {user?.avatarUrl && !avatarError ? (
+            <img
+              src={user.avatarUrl}
+              alt={user.fullName || 'Admin'}
+              onError={() => setAvatarError(true)}
+              className="w-8 h-8 rounded-lg object-cover ring-2 ring-sky-100 shadow-xs flex-shrink-0"
+            />
+          ) : (
+            <div className="relative w-8 h-8 rounded-lg bg-gradient-to-tr from-[#0099FF] to-[#0077cc] flex items-center justify-center text-white font-bold text-xs ring-2 ring-sky-100 shadow-xs flex-shrink-0">
+              {initials ? <span>{initials}</span> : <ShieldCheck className="w-4 h-4 text-white" />}
+            </div>
+          )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <p className="text-xs font-bold text-slate-900 truncate">{user?.fullName || 'Administrator'}</p>

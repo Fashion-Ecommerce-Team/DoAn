@@ -40,11 +40,11 @@ def retrieve_policies(
         payload = point.payload or {}
 
         policies.append({
-            "source": payload.get("source"),
+            "source": payload.get("source") or payload.get("title"),
             "article": payload.get("article"),
             "page": payload.get("page"),
             "page_end": payload.get("page_end"),
-            "text": payload.get("text", ""),
+            "text": payload.get("text") or payload.get("content", ""),
             "similarity_score": point.score
         })
 

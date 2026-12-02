@@ -19,6 +19,9 @@ google-genai
 # RAG - Embedding & Vector Database
 qdrant-client
 sentence-transformers
+pyvi
+pypdf
+python-docx
 
 # HTTP Client
 httpx>=0.24.0

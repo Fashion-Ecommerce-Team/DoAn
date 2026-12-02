@@ -22,7 +22,7 @@ from app.rag.tool_dispatcher import dispatch_tool
 load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 

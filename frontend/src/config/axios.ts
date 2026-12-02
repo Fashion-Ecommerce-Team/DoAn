@@ -45,6 +45,11 @@ apiClient.interceptors.response.use(
     ) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+
+      const currentPath = window.location.pathname;
+      if (currentPath.startsWith('/admin')) {
+        window.location.href = `/login?redirect=${encodeURIComponent(currentPath)}`;
+      }
     }
 
     return Promise.reject(error);

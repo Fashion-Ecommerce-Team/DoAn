@@ -2,10 +2,15 @@
 import os
 from functools import lru_cache
 
+from dotenv import load_dotenv
 from qdrant_client import QdrantClient, models
 
+load_dotenv()
 
-COLLECTION = "fashion_rag_policies"
+COLLECTION = os.getenv(
+    "QDRANT_POLICY_COLLECTION",
+    "policy_knowledge_base"
+)
 
 QDRANT_URL = os.getenv(
     "QDRANT_URL",

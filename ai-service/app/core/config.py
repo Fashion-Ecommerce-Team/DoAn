@@ -16,6 +16,15 @@ class Settings(BaseSettings):
     FASHION_CLIP_MODEL_NAME: str = "patrickjohncyh/fashion-clip"
     VECTOR_DIMENSION: int = 512
     CACHE_FILE: str = os.path.join(os.path.dirname(__file__), "..", "..", "catalog_embeddings.npz")
+
+    # Tuned hyperparameters (from tunning/data/grid_search_results.json)
+    HYBRID_IMAGE_WEIGHT: float = 0.7
+    TUNING_LAMBDA_IMG: float = 1.2
+    TUNING_BETA_IMG: float = 0.22
+    TUNING_K_SVD: int = 96
+    KD_WEIGHTS_FILE: str = os.path.join(
+        os.path.dirname(__file__), "..", "..", "tunning", "checkpoints", "kd_projection_weights.npz"
+    )
     
     # BKAI Vietnamese Bi-Encoder config (Policy RAG)
     BKAI_MODEL_NAME: str = "bkai-foundation-models/vietnamese-bi-encoder"

@@ -28,10 +28,38 @@ class FashionClipModel:
         self.model.eval()
         logger.info(f"Fashion-CLIP đã sẵn sàng trên thiết bị: {self.device}")
 
+        # Optional tuned KD projection weights (lambda=1.2, beta=0.22, k_svd=96)
+        self.kd_img_proj: Optional[np.ndarray] = None
+        self.kd_txt_proj: Optional[np.ndarray] = None
+        self._load_kd_projection_weights()
+
         # In-memory vector store: productId -> 512-dim vector float32
         self.product_vectors: Dict[int, np.ndarray] = {}
         self.product_metadata: Dict[int, ProductItem] = {}
         self._load_cache()
+
+    def _load_kd_projection_weights(self):
+        """Tự động nạp trọng số projection sau tuning (kd_projection_weights.npz) nếu tồn tại."""
+        kd_path = settings.KD_WEIGHTS_FILE
+        if not kd_path or not os.path.exists(kd_path):
+            return
+        try:
+            data = np.load(kd_path)
+            if "img_proj_weight" in data and "txt_proj_weight" in data:
+                self.kd_img_proj = data["img_proj_weight"].astype(np.float32)
+                self.kd_txt_proj = data["txt_proj_weight"].astype(np.float32)
+                logger.info(f"Đã nạp trọng số Fashion-CLIP tuning từ: {kd_path}")
+        except Exception as e:
+            logger.warning(f"Không thể nạp trọng số tuning ({kd_path}): {e}")
+
+    def _apply_projection(self, vec: np.ndarray, proj: Optional[np.ndarray]) -> np.ndarray:
+        if proj is None:
+            return vec
+        projected = proj @ vec
+        norm = np.linalg.norm(projected)
+        if norm > 0:
+            projected = projected / norm
+        return projected.astype(np.float32)
 
     def _load_cache(self):
         """Tải các vector embeddings đã tính toán sẵn từ file cache (.npz)"""
@@ -69,7 +97,8 @@ class FashionClipModel:
             out = self.model.get_text_features(**inputs)
             feat = out.pooler_output if hasattr(out, "pooler_output") else out
             feat = feat / feat.norm(p=2, dim=-1, keepdim=True)
-            return feat.cpu().numpy()[0].astype(np.float32)
+            vec = feat.cpu().numpy()[0].astype(np.float32)
+            return self._apply_projection(vec, self.kd_txt_proj)
 
     def encode_image(self, image: Image.Image, use_tta: bool = True) -> np.ndarray:
         """Trích xuất vector đặc trưng 512 chiều từ ảnh PIL, đã chuẩn hóa L2."""
@@ -93,8 +122,10 @@ class FashionClipModel:
             if feat.shape[0] > 1:
                 combined = 0.65 * feat[0] + 0.35 * feat[1]
                 combined = combined / combined.norm(p=2, dim=-1, keepdim=True)
-                return combined.cpu().numpy().astype(np.float32)
-            return feat.cpu().numpy()[0].astype(np.float32)
+                vec = combined.cpu().numpy().astype(np.float32)
+            else:
+                vec = feat.cpu().numpy()[0].astype(np.float32)
+            return self._apply_projection(vec, self.kd_img_proj)
 
     def load_image_from_bytes(self, data: bytes) -> Image.Image:
         """Chuyển đổi dữ liệu nhị phân (bytes) thành đối tượng PIL Image."""
@@ -182,7 +213,7 @@ class FashionClipModel:
         self,
         image: Optional[Image.Image],
         text: Optional[str],
-        image_weight: float = 0.6,
+        image_weight: float = settings.HYBRID_IMAGE_WEIGHT,
         candidate_ids: Optional[List[int]] = None,
         top_k: int = 20
     ) -> List[SearchResultItem]:

@@ -20,6 +20,8 @@ export interface AuthResponse {
   email: string;
   fullName: string;
   role: string;
+  phone?: string;
+  avatarUrl?: string;
 }
 
 export interface OtpResponse {
@@ -41,6 +43,30 @@ export const authApi = {
         email: data.email,
         fullName: data.fullName,
         role: data.role,
+        phone: data.phone,
+        avatarUrl: data.avatarUrl,
+      },
+    };
+  },
+
+  getGoogleConfig: async (): Promise<{ clientId: string; enabled: boolean }> => {
+    const res = await apiClient.get<{ message: string; data: { clientId: string; enabled: boolean } }>('/auth/google/config');
+    return res.data.data || { clientId: '', enabled: false };
+  },
+
+  loginWithGoogle: async (idToken: string): Promise<{ token: string; user: AuthUser }> => {
+    const res = await apiClient.post<{ message: string; data: AuthResponse }>('/auth/google', { idToken });
+    const data = res.data.data;
+    return {
+      token: data.accessToken,
+      user: {
+        id: data.userId,
+        userId: data.userId,
+        email: data.email,
+        fullName: data.fullName,
+        role: data.role,
+        phone: data.phone,
+        avatarUrl: data.avatarUrl,
       },
     };
   },

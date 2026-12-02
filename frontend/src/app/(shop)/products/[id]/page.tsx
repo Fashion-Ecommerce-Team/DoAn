@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { productApi } from '@/features/shop/services/product.api';
 import { wishlistApi } from '@/features/shop/services/wishlist.api';
 import { reviewApi, ReviewItem, ProductReviewSummary } from '@/features/shop/services/review.api';
+import cartApi from '@/features/cart/cartApi';
 import { ProductDetail, ProductVariant } from '@/features/shop/types/product.types';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store';
@@ -39,6 +40,7 @@ export default function ProductDetailPage() {
   const [quantity, setQuantity] = useState<number>(1);
   const [isWishlisted, setIsWishlisted] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const [addingToCart, setAddingToCart] = useState<boolean>(false);
 
   const [sizeGuideOpen, setSizeGuideOpen] = useState<boolean>(false);
 
@@ -546,8 +548,17 @@ export default function ProductDetailPage() {
             {/* BUY / ADD TO CART BUTTON */}
             <div className="pt-2">
               <button
-                disabled={isOutOfStock}
-                onClick={() => {
+                type="button"
+                disabled={isOutOfStock || addingToCart}
+                onClick={async () => {
+                  const hasToken =
+                    isAuthenticated ||
+                    (typeof window !== 'undefined' && Boolean(localStorage.getItem('token')));
+                  if (!hasToken) {
+                    toast.info('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!');
+                    router.push(`/login?redirect=/products/${productId}`);
+                    return;
+                  }
                   if (availableColors.length > 0 && !selectedColor) {
                     toast.error('Vui lòng chọn màu sắc trước khi thêm vào giỏ!');
                     return;
@@ -560,14 +571,48 @@ export default function ProductDetailPage() {
                     toast.error('Phân loại sản phẩm này tạm hết hàng!');
                     return;
                   }
-                  toast.success(
-                    `Đã thêm vào giỏ hàng: ${product.name} [${selectedColor ? selectedColor + ' - ' : ''}Size ${selectedSize || 'F'}] x${quantity}!`
-                  );
+                  const targetVariant =
+                    selectedVariant ||
+                    product.variants?.find((v) => v.stockQuantity > 0);
+                  if (!targetVariant) {
+                    toast.error('Sản phẩm này chưa có biến thể (màu/size) để thêm vào giỏ hàng!');
+                    return;
+                  }
+
+                  setAddingToCart(true);
+                  try {
+                    await cartApi.addItem(targetVariant.id, quantity);
+                    if (typeof window !== 'undefined') {
+                      window.dispatchEvent(new Event('cart_updated'));
+                    }
+                    toast.success(
+                      `Đã thêm vào giỏ hàng: ${product.name} [${targetVariant.color ? targetVariant.color + ' - ' : ''}Size ${targetVariant.size || 'F'}] x${quantity}!`,
+                      {
+                        action: {
+                          label: 'Xem giỏ hàng',
+                          onClick: () => router.push('/cart'),
+                        },
+                      }
+                    );
+                  } catch (err: unknown) {
+                    const status = (err as { response?: { status?: number } })?.response?.status;
+                    if (status === 401 || status === 403) {
+                      toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!');
+                      router.push(`/login?redirect=/products/${productId}`);
+                      return;
+                    }
+                    const msg =
+                      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+                      'Không thể thêm sản phẩm vào giỏ hàng. Vui lòng thử lại!';
+                    toast.error(msg);
+                  } finally {
+                    setAddingToCart(false);
+                  }
                 }}
                 className="w-full py-4 bg-black text-white hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-black uppercase tracking-widest transition-all rounded-xs flex items-center justify-center gap-2 cursor-pointer shadow-md"
               >
                 <ShoppingBag size={16} />
-                {isOutOfStock ? 'HẾT HÀNG' : 'THÊM VÀO GIỎ HÀNG'}
+                {isOutOfStock ? 'HẾT HÀNG' : addingToCart ? 'ĐANG THÊM...' : 'THÊM VÀO GIỎ HÀNG'}
               </button>
             </div>
 

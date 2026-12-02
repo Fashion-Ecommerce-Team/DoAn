@@ -164,8 +164,20 @@ def chat(
 
     except Exception as e:
         print(f"[CHAT ERROR] {type(e).__name__}: {e}")
+        err_text = str(e)
+
+        if "GEMINI_API_KEY" in err_text:
+            detail = "Chưa cấu hình GEMINI_API_KEY trong file ai-service/.env."
+        elif "API_KEY_INVALID" in err_text or "API key not valid" in err_text:
+            detail = "GEMINI_API_KEY không hợp lệ. Vui lòng kiểm tra lại trong ai-service/.env."
+        elif "429" in err_text or "RESOURCE_EXHAUSTED" in err_text or "quota" in err_text.lower():
+            detail = "Gemini API tạm hết hạn mức (quota). Vui lòng thử lại sau."
+        elif "404" in err_text and "model" in err_text.lower():
+            detail = "Model Gemini cấu hình không tồn tại. Vui lòng kiểm tra GEMINI_MODEL trong ai-service/.env."
+        else:
+            detail = "Chatbot tạm thời không khả dụng."
 
         raise HTTPException(
             status_code=503,
-            detail="Chatbot tạm thời không khả dụng."
+            detail=detail
         )

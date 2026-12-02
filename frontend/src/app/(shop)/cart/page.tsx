@@ -56,10 +56,16 @@ export default function CartPage() {
 
       const details = await Promise.all(
         cartItems.map(async (item) => {
+          if (item.productName && item.imageUrl) {
+            return { ...item };
+          }
+          if (!item.productId) {
+            return { ...item };
+          }
           try {
             const response = await apiClient.get<{
               data: ProductDetail;
-            }>(`/products/${item.productVariantId}`);
+            }>(`/products/${item.productId}`);
 
             const product = response.data.data;
 
@@ -104,6 +110,7 @@ export default function CartPage() {
           value.id === item.id ? { ...value, quantity } : value
         )
       );
+      window.dispatchEvent(new Event('cart_updated'));
     } catch (err) {
       console.error(err);
       setError('Không thể cập nhật số lượng sản phẩm.');
@@ -121,6 +128,7 @@ export default function CartPage() {
     try {
       await cartApi.deleteItem(item.productVariantId);
       setItems((current) => current.filter((value) => value.id !== item.id));
+      window.dispatchEvent(new Event('cart_updated'));
     } catch (err) {
       console.error(err);
       setError('Không thể xóa sản phẩm khỏi giỏ hàng.');
@@ -166,6 +174,7 @@ const total = items.reduce((sum, item) => {
               try {
                 await cartApi.clearCart();
                 setItems([]);
+                window.dispatchEvent(new Event('cart_updated'));
               } catch (err) {
                 console.error(err);
                 setError('Không thể xóa toàn bộ giỏ hàng.');
@@ -218,9 +227,17 @@ const total = items.reduce((sum, item) => {
               {items.map((item) => {
        const price = Number(item.price ?? 0);
 
-                const image = item.product?.images?.find(
-                  (img) => img.isPrimary
-                )?.imageUrl ?? item.product?.images?.[0]?.imageUrl;
+                const image =
+                  item.imageUrl ??
+                  item.product?.images?.find((img) => img.isPrimary)?.imageUrl ??
+                  item.product?.images?.[0]?.imageUrl;
+
+                const displayName =
+                  item.productName ??
+                  item.product?.name ??
+                  `Sản phẩm #${item.productVariantId}`;
+                const displayColor = item.color ?? item.variant?.color ?? 'Chưa có thông tin';
+                const displaySize = item.size ?? item.variant?.size ?? 'Chưa có thông tin';
 
                 return (
                   <article
@@ -232,7 +249,7 @@ const total = items.reduce((sum, item) => {
                         {image ? (
                           <img
                             src={image}
-                            alt={item.product?.name ?? 'Sản phẩm thời trang'}
+                            alt={displayName}
                             className="h-full w-full object-cover"
                           />
                         ) : (
@@ -241,14 +258,18 @@ const total = items.reduce((sum, item) => {
                       </div>
 
                       <div className="flex flex-col items-start py-1">
-                        <h2 className="font-semibold">
-                          {item.product?.name ?? `Sản phẩm #${item.productVariantId}`}
-                        </h2>
+                        {item.productId ? (
+                          <Link href={`/products/${item.productId}`} className="font-semibold hover:underline">
+                            {displayName}
+                          </Link>
+                        ) : (
+                          <h2 className="font-semibold">{displayName}</h2>
+                        )}
                         <p className="mt-2 text-sm text-neutral-500">
-                          Màu sắc: {item.variant?.color ?? 'Chưa có thông tin'}
+                          Màu sắc: {displayColor}
                         </p>
                         <p className="mt-1 text-sm text-neutral-500">
-                          Kích thước: {item.variant?.size ?? 'Chưa có thông tin'}
+                          Kích thước: {displaySize}
                         </p>
                         <p className="mt-3 font-medium">{money(price)}</p>
 

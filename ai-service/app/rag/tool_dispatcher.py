@@ -33,7 +33,14 @@ def dispatch_tool(
                 "message": "Thiếu nội dung tìm kiếm sản phẩm."
             }
 
-        return search_products(query=query.strip())
+        try:
+            return search_products(query=query.strip())
+        except Exception as e:
+            print(f"[TOOL ERROR] search_products: {type(e).__name__}: {e}")
+            return {
+                "success": False,
+                "message": "Kho tìm kiếm sản phẩm (Qdrant) hiện chưa sẵn sàng hoặc chưa được đồng bộ."
+            }
 
     if function_name == "search_policies":
         query = arguments.get("query")
@@ -44,7 +51,14 @@ def dispatch_tool(
                 "message": "Thiếu câu hỏi về chính sách."
             }
 
-        return search_policies(query=query.strip())
+        try:
+            return search_policies(query=query.strip())
+        except Exception as e:
+            print(f"[TOOL ERROR] search_policies: {type(e).__name__}: {e}")
+            return {
+                "success": False,
+                "message": "Kho dữ liệu chính sách (Qdrant) hiện chưa sẵn sàng hoặc chưa được đồng bộ."
+            }
 
     if function_name == "get_my_orders":
         return get_my_orders(access_token=access_token)

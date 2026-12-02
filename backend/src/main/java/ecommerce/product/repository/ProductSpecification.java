@@ -43,9 +43,16 @@ public class ProductSpecification {
                 predicates.add(cb.equal(root.get("brand").get("slug"), filter.getBrandSlug().trim()));
             }
 
-            // 5. Gender filter
+            // 5. Gender filter (hỗ trợ cả MEN/WOMEN/BOYS/GIRLS/UNISEX và giá trị cũ MALE/FEMALE)
             if (filter.getGender() != null && !filter.getGender().isBlank()) {
-                predicates.add(cb.equal(cb.upper(root.get("gender")), filter.getGender().trim().toUpperCase()));
+                String g = filter.getGender().trim().toUpperCase();
+                if ("MEN".equals(g) || "MALE".equals(g)) {
+                    predicates.add(cb.upper(root.get("gender")).in("MEN", "MALE"));
+                } else if ("WOMEN".equals(g) || "FEMALE".equals(g)) {
+                    predicates.add(cb.upper(root.get("gender")).in("WOMEN", "FEMALE"));
+                } else {
+                    predicates.add(cb.equal(cb.upper(root.get("gender")), g));
+                }
             }
 
             // 6. Price range: compare effective price (coalesce discount_price, base_price)

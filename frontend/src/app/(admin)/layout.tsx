@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDispatch } from 'react-redux';
-import { setCredentials, isAdminRole, AuthUser } from '@/features/auth/authSlice';
+import { setCredentials, updateUser, logout, isAdminRole, AuthUser } from '@/features/auth/authSlice';
+import { profileApi } from '@/features/profile/services/profile.api';
 import { toast } from 'sonner';
 import AdminSidebar from '@/features/admin/components/layout/AdminSidebar';
 import AdminHeader from '@/features/admin/components/layout/AdminHeader';
@@ -20,13 +21,16 @@ export default function AdminLayout({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let active = true;
 
     const token = localStorage.getItem('token');
     const userStr = localStorage.getItem('user');
+    const currentPath = window.location.pathname;
+    const targetRedirect = currentPath.startsWith('/admin') ? currentPath : '/admin';
 
     if (!token || !userStr) {
       toast.error('Vui lòng đăng nhập bằng tài khoản Quản trị viên để tiếp tục');
-      router.replace('/login?redirect=/admin');
+      router.replace(`/login?redirect=${encodeURIComponent(targetRedirect)}`);
       return;
     }
 
@@ -41,11 +45,48 @@ export default function AdminLayout({
       }
 
       setAuthorized(true);
+
+      // Đồng bộ lại thông tin mới nhất (tên, email, SĐT, avatar, role) từ server và kiểm tra token còn hiệu lực
+      profileApi
+        .getProfile()
+        .then((profile) => {
+          if (!active) return;
+          const resolvedRole = profile.role || user.role;
+          if (!isAdminRole(resolvedRole)) {
+            dispatch(logout());
+            toast.error('Tài khoản của bạn không còn quyền Quản trị viên!');
+            router.replace('/');
+            return;
+          }
+          dispatch(
+            updateUser({
+              id: profile.id,
+              userId: profile.id,
+              email: profile.email,
+              fullName: profile.fullName,
+              phone: profile.phone,
+              avatarUrl: profile.avatarUrl,
+              role: resolvedRole,
+            })
+          );
+        })
+        .catch((err: { response?: { status?: number } }) => {
+          if (!active) return;
+          const status = err?.response?.status;
+          if (status === 401 || status === 403) {
+            dispatch(logout());
+            toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!');
+            router.replace(`/login?redirect=${encodeURIComponent(targetRedirect)}`);
+          }
+        });
     } catch {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      router.replace('/login?redirect=/admin');
+      dispatch(logout());
+      router.replace(`/login?redirect=${encodeURIComponent(targetRedirect)}`);
     }
+
+    return () => {
+      active = false;
+    };
   }, [dispatch, router]);
 
   if (!authorized) {

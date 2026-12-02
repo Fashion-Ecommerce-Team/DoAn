@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
@@ -57,5 +59,19 @@ public class AuthController {
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse response = authService.login(request);
         return ResponseEntity.ok(ApiResponse.success("Đăng nhập thành công!", response));
+    }
+
+    @GetMapping("/google/config")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getGoogleConfig() {
+        String clientId = authService.getGoogleClientId();
+        return ResponseEntity.ok(ApiResponse.success(
+                "Lấy cấu hình Google OAuth thành công!",
+                Map.of("clientId", clientId, "enabled", !clientId.isEmpty())));
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<ApiResponse<AuthResponse>> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
+        AuthResponse response = authService.loginWithGoogle(request);
+        return ResponseEntity.ok(ApiResponse.success("Đăng nhập bằng Google thành công!", response));
     }
 }

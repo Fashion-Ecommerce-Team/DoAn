@@ -77,6 +77,5 @@ export default function ShopLayout({
       <ChatbotWidget />
 
     </div>
-    </div>
   );
 }

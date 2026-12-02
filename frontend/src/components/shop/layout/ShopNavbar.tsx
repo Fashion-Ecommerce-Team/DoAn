@@ -19,6 +19,7 @@ import { RootState } from '@/store';
 import { logout, isAdminRole } from '@/features/auth/authSlice';
 import { toast } from 'sonner';
 import { wishlistApi } from '@/features/shop/services/wishlist.api';
+import cartApi from '@/features/cart/cartApi';
 
 interface ShopNavbarProps {
   onOpenSearch?: () => void;
@@ -36,6 +37,7 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [liveWishlistCount, setLiveWishlistCount] = useState(wishlistCount);
+  const [liveCartCount, setLiveCartCount] = useState(0);
 
   // Sync real-time wishlist count
   useEffect(() => {
@@ -49,6 +51,26 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
     window.addEventListener('wishlist_updated', updateCount);
     return () => window.removeEventListener('wishlist_updated', updateCount);
   }, []);
+
+  // Sync real-time cart count
+  useEffect(() => {
+    const fetchCartCount = () => {
+      if (typeof window === 'undefined') return;
+      const token = localStorage.getItem('token');
+      if (!token) {
+        setLiveCartCount(0);
+        return;
+      }
+      cartApi
+        .getCartCount()
+        .then((count) => setLiveCartCount(Number(count) || 0))
+        .catch(() => {});
+    };
+
+    fetchCartCount();
+    window.addEventListener('cart_updated', fetchCartCount);
+    return () => window.removeEventListener('cart_updated', fetchCartCount);
+  }, [isAuthenticated, pathname]);
 
   // Scroll effect
   useEffect(() => {
@@ -197,11 +219,16 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
                 {/* Cart Link */}
                 <Link
                   href="/cart"
-                  className="text-neutral-800 hover:text-black transition-colors flex items-center justify-center"
+                  className="relative text-neutral-800 hover:text-black transition-colors flex items-center justify-center"
                   title="Giỏ hàng"
                   aria-label="Cart"
                 >
                   <ShoppingBag size={16} className="stroke-[2.2]" />
+                  {liveCartCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2 min-w-[15px] h-[15px] px-1 bg-black text-white rounded-full text-[9px] font-bold flex items-center justify-center">
+                      {liveCartCount}
+                    </span>
+                  )}
                 </Link>
               </div>
 

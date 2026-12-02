@@ -1,19 +1,13 @@
 
-import os
 from functools import lru_cache
 
+from dotenv import load_dotenv
 from pyvi import ViTokenizer
 from sentence_transformers import SentenceTransformer
 
+load_dotenv()
 
 MODEL_NAME = "bkai-foundation-models/vietnamese-bi-encoder"
-
-# Dùng chung vị trí cache với Product RAG.
-# Không thay đổi code hoặc model của Product RAG.
-CACHE_DIR = os.getenv(
-    "HF_HOME",
-    "D:/AIModels/huggingface"
-)
 
 
 @lru_cache(maxsize=1)
@@ -23,10 +17,7 @@ def get_document_embedding_model():
     """
     print(f"[DOCUMENT EMBEDDING] Loading {MODEL_NAME}")
 
-    model = SentenceTransformer(
-        MODEL_NAME,
-        cache_folder=CACHE_DIR
-    )
+    model = SentenceTransformer(MODEL_NAME)
 
     print("[DOCUMENT EMBEDDING] Model loaded")
 

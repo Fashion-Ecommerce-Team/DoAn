@@ -69,7 +69,8 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/v1/products/**",
                                 "/api/v1/categories/**",
-                                "/api/v1/brands/**"
+                                "/api/v1/brands/**",
+                                "/api/v1/banners/**"
                         ).permitAll()
 
                         // Product search
@@ -78,16 +79,23 @@ public class SecurityConfig {
                                 "/api/v1/products/search/**"
                         ).permitAll()
 
+                        // Payment webhook callback (xác thực bằng X-Payment-Callback-Secret trong PaymentController)
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/payments/callback"
+                        ).permitAll()
+
+                        // Internal RAG product sync endpoint (gọi từ ai-service)
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/internal/ai/rag/products"
+                        ).permitAll()
+
                         // Admin APIs
                         .requestMatchers(
                                 "/api/admin/**",
                                 "/api/v1/admin/**"
                         ).hasAuthority("ROLE_ADMIN")
-
-                        // Internal RAG endpoint:
-                        // Requires authentication by default.
-                        // A separate service-to-service security
-                        // mechanism should be added if needed.
 
                         // All other APIs require authentication
                         .anyRequest().authenticated()
