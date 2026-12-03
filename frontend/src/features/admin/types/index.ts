@@ -7,4 +7,7 @@ export * from './adminPayment.type';
 export * from './adminProduct.type';
 export * from './adminReview.type';
 export * from './adminUser.type';
+export * from './adminRole.type';
 export * from './adminResponse.type';
+export * from './adminEmbedding.type';
+export * from './adminPolicy.type';

@@ -1,18 +1,18 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import {
   ChevronLeft,
   ChevronRight,
-  Eye,
   MapPin,
   ShoppingBag,
   User,
   Phone,
   Mail,
   Calendar,
-  ExternalLink
+  Plus,
+  KeyRound,
+  RotateCcw
 } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@admin/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@admin/components/ui/table';
@@ -20,11 +20,42 @@ import { Badge } from '@admin/components/ui/badge';
 import { Button } from '@admin/components/ui/button';
 import { Input } from '@admin/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@admin/components/ui/select';
-import { getUsers, updateUserStatus, deleteUser, updateUserRole, getUserAddresses, getOrders } from '@admin/services';
-import { UserResponse, UserAddressResponse, OrderResponse } from '@admin/types';
+import {
+  getUsers,
+  updateUserStatus,
+  deleteUser,
+  updateUserRole,
+  getUserAddresses,
+  getOrders,
+  getRoles,
+  createUser,
+  updateUser,
+  resetUserPassword
+} from '@admin/services';
+import { UserResponse, UserAddressResponse, OrderResponse, RoleResponse } from '@admin/types';
 import { toast } from 'sonner';
+import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
+import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
+import {
+  AdminViewButton,
+  AdminToggleButton,
+  AdminRoleButton,
+  AdminDeleteButton,
+  AdminEditButton
+} from '@/features/admin/components/common/AdminTableActions';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@admin/components/ui/dialog';
 import { Label } from '@admin/components/ui/label';
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  const err = error as { response?: { data?: { message?: string; data?: Record<string, string> } } };
+  const fieldErrors = err?.response?.data?.data;
+  if (fieldErrors && typeof fieldErrors === 'object') {
+    const first = Object.values(fieldErrors)[0];
+    if (first) return String(first);
+  }
+  return err?.response?.data?.message || fallback;
+};
 
 export default function UserPage() {
   const [users, setUsers] = useState<UserResponse[]>([]);
@@ -34,11 +65,23 @@ export default function UserPage() {
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
   const [status, setStatus] = useState('ALL');
+  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [roles, setRoles] = useState<RoleResponse[]>([]);
+
+  // Create / Edit user dialog state
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formUser, setFormUser] = useState<UserResponse | null>(null);
+  const [form, setForm] = useState({ email: '', fullName: '', phone: '', password: '', roleId: '2' });
+
+  // Reset password dialog state
+  const [isPwdOpen, setIsPwdOpen] = useState(false);
+  const [pwdUser, setPwdUser] = useState<UserResponse | null>(null);
+  const [newPassword, setNewPassword] = useState('');
 
   // Role Dialog state
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<UserResponse | null>(null);
-  const [selectedRole, setSelectedRole] = useState('2'); // default USER
+  const [isRoleDialogOpen, setIsRoleDialogOpen] = useState(false);
+  const [editingRoleUser, setEditingRoleUser] = useState<UserResponse | null>(null);
+  const [selectedRole, setSelectedRole] = useState('2');
   const [saving, setSaving] = useState(false);
 
   // Detail Modal state
@@ -53,7 +96,13 @@ export default function UserPage() {
   const loadUsers = async () => {
     setLoading(true);
     try {
-      const data = await getUsers(page, 10, search.trim() || undefined, status);
+      const data = await getUsers(
+        page,
+        10,
+        search.trim() || undefined,
+        status,
+        roleFilter === 'ALL' ? undefined : Number(roleFilter)
+      );
       setUsers(data.content);
       setTotalPages(data.totalPages);
       setTotalElements(data.totalElements);
@@ -65,11 +114,21 @@ export default function UserPage() {
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      loadUsers();
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [search, status, page]);
+    getRoles()
+      .then((data) => setRoles(data || []))
+      .catch(() => toast.error('Lỗi khi tải danh sách vai trò'));
+  }, []);
+
+  useEffect(() => {
+    loadUsers();
+  }, [search, status, roleFilter, page]);
+
+  const roleLabel = (user: { roleId?: number; roleName?: string }) => {
+    if (user.roleName) return user.roleName;
+    const found = roles.find((r) => r.id === user.roleId);
+    if (found) return found.name;
+    return user.roleId === 1 ? 'ADMIN' : 'USER';
+  };
 
   const handleUpdateStatus = async (id: number, newStatus: string) => {
     if (confirm('Bạn có chắc chắn muốn thay đổi trạng thái tài khoản này?')) {
@@ -77,8 +136,8 @@ export default function UserPage() {
         await updateUserStatus(id, newStatus);
         toast.success('Cập nhật trạng thái thành công');
         loadUsers();
-      } catch {
-        toast.error('Lỗi khi cập nhật trạng thái');
+      } catch (error) {
+        toast.error(getErrorMessage(error, 'Lỗi khi cập nhật trạng thái'));
       }
     }
   };
@@ -89,28 +148,109 @@ export default function UserPage() {
         await deleteUser(id);
         toast.success('Xóa người dùng thành công');
         loadUsers();
-      } catch {
-        toast.error('Lỗi khi xóa người dùng');
+      } catch (error) {
+        toast.error(getErrorMessage(error, 'Lỗi khi xóa người dùng'));
       }
     }
   };
 
+  const openCreateForm = () => {
+    setFormUser(null);
+    const defaultRole = roles.find((r) => r.name === 'USER')?.id ?? 2;
+    setForm({ email: '', fullName: '', phone: '', password: '', roleId: String(defaultRole) });
+    setIsFormOpen(true);
+  };
+
+  const openEditForm = (user: UserResponse) => {
+    setFormUser(user);
+    setForm({
+      email: user.email,
+      fullName: user.fullName,
+      phone: user.phone || '',
+      password: '',
+      roleId: String(user.roleId || 2),
+    });
+    setIsFormOpen(true);
+  };
+
+  const handleSaveForm = async () => {
+    if (!form.fullName.trim() || !form.email.trim()) {
+      toast.error('Vui lòng nhập họ tên và email');
+      return;
+    }
+    if (!formUser && form.password.length < 6) {
+      toast.error('Mật khẩu phải có ít nhất 6 ký tự');
+      return;
+    }
+    setSaving(true);
+    try {
+      if (formUser) {
+        await updateUser(formUser.id, {
+          email: form.email.trim(),
+          fullName: form.fullName.trim(),
+          phone: form.phone.trim() || undefined,
+          roleId: Number(form.roleId),
+        });
+        toast.success('Cập nhật người dùng thành công');
+      } else {
+        await createUser({
+          email: form.email.trim(),
+          password: form.password,
+          fullName: form.fullName.trim(),
+          phone: form.phone.trim() || undefined,
+          roleId: Number(form.roleId),
+        });
+        toast.success('Tạo người dùng thành công');
+      }
+      setIsFormOpen(false);
+      loadUsers();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Lỗi khi lưu người dùng'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const openRoleDialog = (user: UserResponse) => {
-    setEditingUser(user);
+    setEditingRoleUser(user);
     setSelectedRole(user.roleId?.toString() || '2');
-    setIsDialogOpen(true);
+    setIsRoleDialogOpen(true);
   };
 
   const handleSaveRole = async () => {
-    if (!editingUser) return;
+    if (!editingRoleUser) return;
     setSaving(true);
     try {
-      await updateUserRole(editingUser.id, parseInt(selectedRole));
+      await updateUserRole(editingRoleUser.id, parseInt(selectedRole));
       toast.success('Cập nhật phân quyền thành công');
-      setIsDialogOpen(false);
+      setIsRoleDialogOpen(false);
       loadUsers();
-    } catch {
-      toast.error('Lỗi khi cập nhật quyền');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Lỗi khi cập nhật quyền'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openPasswordDialog = (user: UserResponse) => {
+    setPwdUser(user);
+    setNewPassword('');
+    setIsPwdOpen(true);
+  };
+
+  const handleResetPassword = async () => {
+    if (!pwdUser) return;
+    if (newPassword.length < 6) {
+      toast.error('Mật khẩu phải có ít nhất 6 ký tự');
+      return;
+    }
+    setSaving(true);
+    try {
+      await resetUserPassword(pwdUser.id, newPassword);
+      toast.success('Đặt lại mật khẩu thành công');
+      setIsPwdOpen(false);
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Lỗi khi đặt lại mật khẩu'));
     } finally {
       setSaving(false);
     }
@@ -121,7 +261,6 @@ export default function UserPage() {
     setActiveTab('info');
     setIsDetailOpen(true);
 
-    // Tải danh sách địa chỉ
     setAddressesLoading(true);
     try {
       const addressData = await getUserAddresses(user.id);
@@ -133,7 +272,6 @@ export default function UserPage() {
       setAddressesLoading(false);
     }
 
-    // Tải lịch sử đơn hàng
     setOrdersLoading(true);
     try {
       const ordersData = await getOrders(0, 50, undefined, 'ALL', user.id);
@@ -150,123 +288,140 @@ export default function UserPage() {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
   };
 
-  const getOrderStatusBadge = (statusStr: string) => {
-    const baseClass = "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold shadow-sm whitespace-nowrap";
-    switch (statusStr) {
-      case 'PENDING':
-        return <span className={`${baseClass} bg-amber-500 text-white`}>Chờ xử lý</span>;
-      case 'CONFIRMED':
-        return <span className={`${baseClass} bg-indigo-600 text-white`}>Đã xác nhận</span>;
-      case 'SHIPPED':
-        return <span className={`${baseClass} bg-blue-600 text-white`}>Đang giao</span>;
-      case 'COMPLETED':
-        return <span className={`${baseClass} bg-green-600 text-white`}>Hoàn thành</span>;
-      case 'CANCELLED':
-        return <span className={`${baseClass} bg-red-600 text-white`}>Đã hủy</span>;
-      default:
-        return <span className={`${baseClass} bg-slate-500 text-white`}>{statusStr || '---'}</span>;
-    }
-  };
-
-  const getStatusBadge = (statusStr: string) => {
-    const baseClass = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold shadow-sm";
-    switch (statusStr) {
-      case 'ACTIVE': return <span className={`${baseClass} bg-green-600 text-white`}>Hoạt động</span>;
-      case 'INACTIVE': return <span className={`${baseClass} bg-slate-500 text-white`}>Tạm khóa</span>;
-      case 'DELETED': return <span className={`${baseClass} bg-red-600 text-white`}>Đã xóa</span>;
-      default: return <span className={`${baseClass} bg-slate-500 text-white`}>{statusStr}</span>;
-    }
-  };
-
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Quản lý Khách hàng</h2>
-          <p className="text-xs text-slate-500 mt-1">Tra cứu thông tin, lịch sử mua hàng và địa chỉ giao hàng của khách hàng</p>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Quản lý Người dùng"
+        description="Tra cứu thông tin tài khoản, phân quyền, lịch sử mua hàng và địa chỉ giao hàng"
+        badge={totalElements}
+        action={
+          <Button className="gap-2 shadow-sm font-semibold" onClick={openCreateForm}>
+            <Plus className="w-4 h-4" />
+            Thêm người dùng
+          </Button>
+        }
+      />
 
       <Card>
-        <CardHeader className="flex flex-row items-center gap-4">
-          <Input
+        <CardHeader className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 py-4">
+          <AdminSearchBar
             placeholder="Tìm theo Tên, Email, Số điện thoại..."
-            className="max-w-md border-slate-300 text-slate-900 bg-slate-50 focus:bg-white text-sm"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
+            defaultValue={search}
+            onSearch={(val) => {
+              setSearch(val);
+              setPage(0);
+            }}
+            className="w-full sm:max-w-md"
           />
-          <Select value={status} onValueChange={(v) => { setStatus(v); setPage(0); }}>
-            <SelectTrigger className="w-[180px] border-slate-300 text-xs font-semibold">
-              <SelectValue placeholder="Trạng thái" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Tất cả trạng thái</SelectItem>
-              <SelectItem value="ACTIVE">Hoạt động</SelectItem>
-              <SelectItem value="INACTIVE">Tạm khóa</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={status} onValueChange={(v) => { setStatus(v); setPage(0); }}>
+              <SelectTrigger className="w-full sm:w-[160px] border-slate-300 text-xs font-semibold">
+                <SelectValue placeholder="Trạng thái" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tất cả trạng thái</SelectItem>
+                <SelectItem value="ACTIVE">Hoạt động</SelectItem>
+                <SelectItem value="INACTIVE">Tạm khóa</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setPage(0); }}>
+              <SelectTrigger className="w-full sm:w-[160px] border-slate-300 text-xs font-semibold">
+                <SelectValue placeholder="Vai trò" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tất cả vai trò</SelectItem>
+                {roles.map((r) => (
+                  <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {(status !== 'ALL' || roleFilter !== 'ALL' || search) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setStatus('ALL');
+                  setRoleFilter('ALL');
+                  setPage(0);
+                }}
+                className="h-9 px-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 border-slate-300"
+                title="Đặt lại bộ lọc"
+              >
+                <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                Đặt lại
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           <Table>
-            <TableHeader>
+            <TableHeader className="bg-slate-50/80">
               <TableRow>
-                <TableHead className="font-bold text-slate-900">Họ Tên</TableHead>
-                <TableHead className="font-bold text-slate-900">Email</TableHead>
-                <TableHead className="font-bold text-slate-900">Số điện thoại</TableHead>
-                <TableHead className="text-center font-bold text-slate-900">Vai trò</TableHead>
-                <TableHead className="text-center font-bold text-slate-900">Trạng thái</TableHead>
-                <TableHead className="font-bold text-slate-900">Ngày tạo</TableHead>
-                <TableHead className="text-center font-bold text-slate-900">Hành động</TableHead>
+                <TableHead className="text-xs font-bold text-slate-700 py-3.5">Họ & Tên</TableHead>
+                <TableHead className="text-xs font-bold text-slate-700">Email</TableHead>
+                <TableHead className="text-xs font-bold text-slate-700">Số điện thoại</TableHead>
+                <TableHead className="text-center text-xs font-bold text-slate-700">Vai trò</TableHead>
+                <TableHead className="text-center text-xs font-bold text-slate-700">Trạng thái</TableHead>
+                <TableHead className="text-xs font-bold text-slate-700">Ngày tạo</TableHead>
+                <TableHead className="text-center text-xs font-bold text-slate-700">Hành động</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 font-bold text-slate-700">Đang tải danh sách khách hàng...</TableCell>
+                  <TableCell colSpan={7} className="text-center py-12 font-bold text-slate-500">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <div className="w-8 h-8 border-3 border-[#0099FF] border-t-transparent rounded-full animate-spin" />
+                      <span className="text-xs">Đang tải danh sách người dùng...</span>
+                    </div>
+                  </TableCell>
                 </TableRow>
               ) : users.length > 0 ? (
                 users.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell className="font-bold text-slate-900">{user.fullName}</TableCell>
-                    <TableCell className="font-medium text-slate-700">{user.email}</TableCell>
-                    <TableCell className="font-medium text-slate-700">{user.phone || '---'}</TableCell>
+                  <TableRow key={user.id} className="hover:bg-slate-50/70 transition-colors">
+                    <TableCell className="font-bold text-slate-900 text-xs">{user.fullName}</TableCell>
+                    <TableCell className="font-medium text-slate-700 text-xs">{user.email}</TableCell>
+                    <TableCell className="font-medium text-slate-700 text-xs">{user.phone || '---'}</TableCell>
                     <TableCell className="text-center">
-                      <Badge variant={user.roleId === 1 ? 'default' : 'secondary'} className={user.roleId === 1 ? 'bg-indigo-600' : ''}>
-                        {user.roleId === 1 ? 'Quản trị viên' : 'Khách hàng'}
-                      </Badge>
+                      <AdminStatusBadge status={roleLabel(user)} type="role" label={roleLabel(user)} />
                     </TableCell>
-                    <TableCell className="text-center">{getStatusBadge(user.status)}</TableCell>
-                    <TableCell className="text-slate-500 text-sm whitespace-nowrap">{user.createdAt ? new Date(user.createdAt).toLocaleDateString('vi-VN') : '---'}</TableCell>
-                    <TableCell className="text-center space-x-1.5 whitespace-nowrap">
+                    <TableCell className="text-center">
+                      <AdminStatusBadge status={user.status || ''} type="user" />
+                    </TableCell>
+                    <TableCell className="text-slate-500 text-xs whitespace-nowrap">
+                      {user.createdAt ? new Date(user.createdAt).toLocaleDateString('vi-VN') : '---'}
+                    </TableCell>
+                    <TableCell className="text-center space-x-1.5 whitespace-nowrap py-3">
+                      <AdminViewButton onClick={() => openDetailModal(user)} />
+                      <AdminEditButton onClick={() => openEditForm(user)} />
+                      <AdminRoleButton onClick={() => openRoleDialog(user)} label="Phân quyền" />
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => openDetailModal(user)}
-                        className="font-bold border-blue-200 text-blue-700 hover:bg-blue-50"
+                        onClick={() => openPasswordDialog(user)}
+                        className="h-8 px-2 rounded-lg text-xs font-semibold text-slate-700 hover:text-slate-900 border-slate-200"
+                        title="Đổi mật khẩu"
                       >
-                        <Eye className="w-3.5 h-3.5 mr-1" /> Chi tiết
+                        <KeyRound className="w-3.5 h-3.5 mr-1 text-slate-500" />
+                        Mật khẩu
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleUpdateStatus(user.id, user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
-                        className="font-bold text-slate-700 hover:bg-slate-50"
-                      >
-                        {user.status === 'ACTIVE' ? 'Tạm khóa' : 'Mở khóa'}
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={() => openRoleDialog(user)} className="font-bold">
-                        Phân quyền
-                      </Button>
-                      <Button variant="destructive" size="sm" onClick={() => handleDelete(user.id)} className="font-bold">
-                        Xóa
-                      </Button>
+                      <AdminToggleButton
+                        active={user.status === 'ACTIVE'}
+                        onToggle={() => handleUpdateStatus(user.id, user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
+                        activeLabel="Tạm khóa"
+                        inactiveLabel="Mở khóa"
+                      />
+                      <AdminDeleteButton onClick={() => handleDelete(user.id)} />
                     </TableCell>
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center py-8 font-bold text-slate-700">
-                    Không tìm thấy dữ liệu khách hàng phù hợp
+                    Không tìm thấy dữ liệu người dùng phù hợp
                   </TableCell>
                 </TableRow>
               )}
@@ -276,14 +431,14 @@ export default function UserPage() {
           {totalPages > 0 && (
             <div className="flex items-center justify-between mt-4 border-t pt-4">
               <div className="text-sm font-medium text-slate-500">
-                Tổng số: {totalElements} khách hàng
+                Tổng số: {totalElements} người dùng
               </div>
               <div className="flex items-center space-x-4">
                 <Button
                   variant="outline"
                   size="icon"
                   className="w-8 h-8"
-                  onClick={() => setPage(p => Math.max(0, p - 1))}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={page === 0 || loading}
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -293,7 +448,7 @@ export default function UserPage() {
                   variant="outline"
                   size="icon"
                   className="w-8 h-8"
-                  onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+                  onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                   disabled={page === totalPages - 1 || loading}
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -304,16 +459,80 @@ export default function UserPage() {
         </CardContent>
       </Card>
 
-      {/* Modal Phân quyền */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      {/* Modal Thêm / Sửa người dùng */}
+      <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Phân quyền Khách hàng</DialogTitle>
+            <DialogTitle>{formUser ? 'Sửa thông tin người dùng' : 'Thêm người dùng mới'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Tên khách hàng</Label>
-              <Input value={editingUser?.fullName || ''} disabled />
+              <Label>Họ và tên <span className="text-red-500">*</span></Label>
+              <Input
+                value={form.fullName}
+                onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                placeholder="Nguyễn Văn A"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Email <span className="text-red-500">*</span></Label>
+              <Input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="email@example.com"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Số điện thoại</Label>
+              <Input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="0901234567"
+              />
+            </div>
+            {!formUser && (
+              <div className="space-y-2">
+                <Label>Mật khẩu <span className="text-red-500">*</span></Label>
+                <Input
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="Tối thiểu 6 ký tự"
+                />
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label>Vai trò</Label>
+              <Select value={form.roleId} onValueChange={(v) => setForm({ ...form, roleId: v })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn vai trò" />
+                </SelectTrigger>
+                <SelectContent>
+                  {roles.filter((r) => r.status === 'ACTIVE').map((r) => (
+                    <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsFormOpen(false)}>Hủy</Button>
+            <Button onClick={handleSaveForm} disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu lại'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Phân quyền */}
+      <Dialog open={isRoleDialogOpen} onOpenChange={setIsRoleDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Phân quyền Người dùng</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Tên người dùng</Label>
+              <Input value={editingRoleUser?.fullName || ''} disabled />
             </div>
             <div className="space-y-2">
               <Label>Vai trò</Label>
@@ -322,16 +541,51 @@ export default function UserPage() {
                   <SelectValue placeholder="Chọn vai trò" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="1">Quản trị viên</SelectItem>
-                  <SelectItem value="2">Khách hàng</SelectItem>
+                  {roles.filter((r) => r.status === 'ACTIVE').map((r) => (
+                    <SelectItem key={r.id} value={String(r.id)}>
+                      {r.name}{r.description ? ` - ${r.description}` : ''}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Hủy</Button>
+            <Button variant="outline" onClick={() => setIsRoleDialogOpen(false)}>Hủy</Button>
             <Button onClick={handleSaveRole} disabled={saving}>
               {saving ? 'Đang lưu...' : 'Lưu lại'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Đặt lại mật khẩu */}
+      <Dialog open={isPwdOpen} onOpenChange={setIsPwdOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-blue-600" /> Đặt lại mật khẩu
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Người dùng</Label>
+              <Input value={pwdUser ? `${pwdUser.fullName} (${pwdUser.email})` : ''} disabled />
+            </div>
+            <div className="space-y-2">
+              <Label>Mật khẩu mới <span className="text-red-500">*</span></Label>
+              <Input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Tối thiểu 6 ký tự"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsPwdOpen(false)}>Hủy</Button>
+            <Button onClick={handleResetPassword} disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Cập nhật'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -350,7 +604,7 @@ export default function UserPage() {
                 )}
               </div>
               <div>
-                <DialogTitle className="text-lg">Chi tiết Khách hàng: {selectedUser?.fullName}</DialogTitle>
+                <DialogTitle className="text-lg">Chi tiết Người dùng: {selectedUser?.fullName}</DialogTitle>
                 <p className="text-xs text-slate-500 mt-0.5">{selectedUser?.email} • ID: {selectedUser?.id}</p>
               </div>
             </div>
@@ -360,22 +614,25 @@ export default function UserPage() {
           <div className="flex items-center gap-2 border-b pb-2 pt-2">
             <button
               onClick={() => setActiveTab('info')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${activeTab === 'info' ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                activeTab === 'info' ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
             >
               <User className="w-3.5 h-3.5" /> Thông tin cá nhân
             </button>
             <button
               onClick={() => setActiveTab('addresses')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${activeTab === 'addresses' ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                activeTab === 'addresses' ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
             >
               <MapPin className="w-3.5 h-3.5" /> Sổ địa chỉ ({addresses.length})
             </button>
             <button
               onClick={() => setActiveTab('orders')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${activeTab === 'orders' ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                activeTab === 'orders' ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
             >
               <ShoppingBag className="w-3.5 h-3.5" /> Lịch sử đơn hàng ({orders.length})
             </button>
@@ -407,13 +664,16 @@ export default function UserPage() {
                 <div className="space-y-3">
                   <div>
                     <span className="text-xs text-slate-400 block">Vai trò hệ thống</span>
-                    <Badge variant={selectedUser.roleId === 1 ? 'default' : 'secondary'} className={`mt-0.5 ${selectedUser.roleId === 1 ? 'bg-indigo-600' : ''}`}>
-                      {selectedUser.roleId === 1 ? 'Quản trị viên' : 'Khách hàng'}
+                    <Badge
+                      variant={roleLabel(selectedUser) === 'ADMIN' ? 'default' : 'secondary'}
+                      className={`mt-0.5 ${roleLabel(selectedUser) === 'ADMIN' ? 'bg-[#0099FF]' : ''}`}
+                    >
+                      {roleLabel(selectedUser)}
                     </Badge>
                   </div>
                   <div>
                     <span className="text-xs text-slate-400 block">Trạng thái tài khoản</span>
-                    <div className="mt-0.5">{getStatusBadge(selectedUser.status)}</div>
+                    <div className="mt-0.5"><AdminStatusBadge status={selectedUser.status} type="user" /></div>
                   </div>
                   <div>
                     <span className="text-xs text-slate-400 block">Ngày tham gia hệ thống</span>
@@ -455,7 +715,7 @@ export default function UserPage() {
                   </div>
                 ) : (
                   <div className="text-center py-8 text-slate-500 text-sm bg-slate-50 rounded-lg border">
-                    Khách hàng này chưa lưu địa chỉ nhận hàng nào.
+                    Người dùng này chưa lưu địa chỉ nhận hàng nào.
                   </div>
                 )}
               </div>
@@ -494,14 +754,10 @@ export default function UserPage() {
                               {formatCurrency(ord.totalAmount)}
                             </TableCell>
                             <TableCell className="text-center">
-                              {getOrderStatusBadge(ord.status)}
+                              <AdminStatusBadge status={ord.status || ''} type="order" />
                             </TableCell>
                             <TableCell className="text-right">
-                              <Button variant="ghost" size="sm" asChild className="text-xs text-blue-600 hover:text-blue-800 h-7 px-2">
-                                <Link href={`/admin/orders/${ord.id}`} target="_blank">
-                                  Xem đơn <ExternalLink className="w-3 h-3 ml-1" />
-                                </Link>
-                              </Button>
+                              <AdminViewButton href={`/admin/orders/${ord.id}`} />
                             </TableCell>
                           </TableRow>
                         ))}
@@ -510,7 +766,7 @@ export default function UserPage() {
                   </div>
                 ) : (
                   <div className="text-center py-8 text-slate-500 text-sm bg-slate-50 rounded-lg border">
-                    Khách hàng này chưa có đơn hàng nào trong hệ thống.
+                    Người dùng này chưa có đơn hàng nào trong hệ thống.
                   </div>
                 )}
               </div>

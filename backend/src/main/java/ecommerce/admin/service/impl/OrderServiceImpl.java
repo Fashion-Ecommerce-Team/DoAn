@@ -9,6 +9,11 @@ import ecommerce.admin.entity.OrderStatusHistory;
 import ecommerce.admin.entity.Payment;
 import ecommerce.admin.entity.UserAddress;
 import ecommerce.common.constant.OrderStatus;
+import ecommerce.common.constant.PaymentStatus;
+import ecommerce.admin.repository.CouponRepository;
+import ecommerce.admin.repository.ProductVariantRepository;
+import ecommerce.admin.service.EmbeddingSyncService;
+import lombok.extern.slf4j.Slf4j;
 import ecommerce.admin.repository.OrderDetailRepository;
 import ecommerce.admin.repository.OrderRepository;
 import ecommerce.admin.repository.OrderStatusHistoryRepository;
@@ -29,15 +34,29 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @Transactional
 public class OrderServiceImpl implements OrderService {
+    private static final String DEFAULT_CANCEL_NOTE = "Quản trị viên chuyển trạng thái Hủy đơn hàng";
+
     @Autowired
     private OrderRepository repository;
+
+    @Autowired
+    private ProductVariantRepository productVariantRepository;
+
+    @Autowired
+    private CouponRepository couponRepository;
+
+    @Autowired
+    private EmbeddingSyncService embeddingSyncService;
 
     @Autowired
     private OrderDetailRepository orderDetailRepository;
@@ -53,7 +72,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public PageResponse<OrderResponse> getList(String search, String status, Long userId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
         Specification<Order> spec = Specification.where(null);
         if (search != null && !search.trim().isEmpty()) {
             String keyword = "%" + search.trim().toLowerCase() + "%";
@@ -149,52 +168,54 @@ public class OrderServiceImpl implements OrderService {
         Order entity = findById(id);
         String oldStatus = entity.getStatus();
 
-        OrderStatus targetStatusEnum = OrderStatus.fromString(status);
-        if (targetStatusEnum == null) {
+        OrderStatus target = OrderStatus.fromString(status);
+        if (target == null) {
             throw new IllegalArgumentException("Trạng thái đơn hàng không hợp lệ: " + status);
         }
 
-        String targetStatus = targetStatusEnum.name();
-
-        if (!targetStatus.equalsIgnoreCase(oldStatus)) {
-            entity.setStatus(targetStatus);
-            entity.setUpdatedAt(LocalDateTime.now());
-
-            String actionNote;
-            if (targetStatusEnum == OrderStatus.CANCELLED) {
-                OrderStatus currentStatusEnum = OrderStatus.fromString(oldStatus);
-                if (currentStatusEnum == null || !currentStatusEnum.canCancel()) {
-                    throw new IllegalStateException("Không thể hủy đơn hàng khi đơn đang giao hoặc đã hoàn thành");
-                }
-                String defaultCancelNote = "Quản trị viên chuyển trạng thái Hủy đơn hàng";
-                String reason = (note != null && !note.trim().isEmpty()) ? note.trim() : defaultCancelNote;
-                entity.setCancelledAt(LocalDateTime.now());
-                entity.setCancelReason(reason);
-                actionNote = reason.equals(defaultCancelNote) ? defaultCancelNote : ("Quản trị viên hủy đơn hàng: " + reason);
-            } else {
-                actionNote = (note != null && !note.trim().isEmpty()) 
-                    ? note.trim() 
-                    : String.format("Quản trị viên chuyển trạng thái từ '%s' sang '%s'", oldStatus, targetStatus);
-            }
-
-            repository.save(entity);
-
-            // Ghi lịch sử vào order_status_history
-            OrderStatusHistory history = OrderStatusHistory.builder()
-                    .orderId(id)
-                    .oldStatus(oldStatus)
-                    .newStatus(targetStatus)
-                    .changedBy(1L)
-                    .note(actionNote)
-                    .createdAt(LocalDateTime.now())
-                    .build();
-            orderStatusHistoryRepository.save(history);
+        OrderStatus current = OrderStatus.fromString(oldStatus);
+        if (current == target) {
+            return;
         }
+        if (current == null || !current.canTransitionTo(target)) {
+            if (target == OrderStatus.CANCELLED) {
+                throw new IllegalStateException("Không thể hủy đơn hàng khi đơn đang giao hoặc đã hoàn thành");
+            }
+            throw new IllegalStateException(
+                    String.format("Không thể chuyển trạng thái đơn hàng từ '%s' sang '%s'", oldStatus, target.name()));
+        }
+
+        if (target == OrderStatus.CANCELLED) {
+            doCancel(entity, oldStatus, note);
+            return;
+        }
+
+        entity.setStatus(target.name());
+        entity.setUpdatedAt(LocalDateTime.now());
+        repository.save(entity);
+
+        // Đơn hoàn thành: thanh toán COD đang chờ được coi là đã thu tiền
+        if (target == OrderStatus.COMPLETED) {
+            paymentRepository.findTopByOrderIdOrderByCreatedAtDesc(id).ifPresent(p -> {
+                boolean pending = PaymentStatus.PENDING.name().equalsIgnoreCase(p.getPaymentStatus());
+                boolean cod = "COD".equalsIgnoreCase(p.getPaymentMethod());
+                if (pending && cod) {
+                    p.setPaymentStatus(PaymentStatus.PAID.name());
+                    p.setPaidAt(LocalDateTime.now());
+                    paymentRepository.save(p);
+                }
+            });
+        }
+
+        String actionNote = (note != null && !note.trim().isEmpty())
+                ? note.trim()
+                : String.format("Quản trị viên chuyển trạng thái từ '%s' sang '%s'", oldStatus, target.name());
+        saveHistory(id, oldStatus, target.name(), actionNote);
     }
 
     @Override
     public void cancel(Long id) {
-        cancel(id, "Quản trị viên chuyển trạng thái Hủy đơn hàng");
+        cancel(id, null);
     }
 
     @Override
@@ -205,32 +226,89 @@ public class OrderServiceImpl implements OrderService {
         if ("CANCELLED".equalsIgnoreCase(oldStatus)) {
             throw new IllegalStateException("Đơn hàng này đã bị hủy trước đó");
         }
-
-        OrderStatus currentStatusEnum = OrderStatus.fromString(oldStatus);
-        if (currentStatusEnum == null || !currentStatusEnum.canCancel()) {
+        OrderStatus current = OrderStatus.fromString(oldStatus);
+        if (current == null || !current.canCancel()) {
             throw new IllegalStateException("Không thể hủy đơn hàng khi đơn đang giao hoặc đã hoàn thành");
         }
+        doCancel(entity, oldStatus, reason);
+    }
 
-        String defaultCancelNote = "Quản trị viên chuyển trạng thái Hủy đơn hàng";
-        String finalReason = (reason != null && !reason.trim().isEmpty()) ? reason.trim() : defaultCancelNote;
+    /**
+     * Hủy đơn: cập nhật trạng thái, hoàn tồn kho, hoàn lượt dùng coupon,
+     * cập nhật trạng thái thanh toán và ghi lịch sử.
+     */
+    private void doCancel(Order entity, String oldStatus, String reason) {
+        String finalReason = (reason != null && !reason.trim().isEmpty()) ? reason.trim() : DEFAULT_CANCEL_NOTE;
+        LocalDateTime now = LocalDateTime.now();
+
         entity.setStatus(OrderStatus.CANCELLED.name());
-        entity.setCancelledAt(LocalDateTime.now());
+        entity.setCancelledAt(now);
         entity.setCancelReason(finalReason);
-        entity.setUpdatedAt(LocalDateTime.now());
+        entity.setUpdatedAt(now);
         repository.save(entity);
 
-        String actionNote = finalReason.equals(defaultCancelNote) ? defaultCancelNote : ("Quản trị viên hủy đơn hàng: " + finalReason);
+        // 1. Hoàn lại tồn kho
+        Set<Long> affectedProductIds = new HashSet<>();
+        for (OrderDetail d : orderDetailRepository.findByOrderId(entity.getId())) {
+            if (d.getProductVariantId() == null || d.getQuantity() == null || d.getQuantity() <= 0) {
+                continue;
+            }
+            productVariantRepository.findById(d.getProductVariantId()).ifPresent(v -> {
+                int stock = v.getStockQuantity() != null ? v.getStockQuantity() : 0;
+                v.setStockQuantity(stock + d.getQuantity());
+                productVariantRepository.save(v);
+                affectedProductIds.add(v.getProductId());
+            });
+        }
 
-        // Ghi lịch sử hủy đơn vào order_status_history
-        OrderStatusHistory history = OrderStatusHistory.builder()
-                .orderId(id)
+        // 2. Hoàn lượt dùng coupon
+        if (entity.getCouponId() != null) {
+            couponRepository.findById(entity.getCouponId()).ifPresent(c -> {
+                if (c.getUsedCount() != null && c.getUsedCount() > 0) {
+                    c.setUsedCount(c.getUsedCount() - 1);
+                    couponRepository.save(c);
+                }
+            });
+        }
+
+        // 3. Cập nhật trạng thái thanh toán: đã trả -> hoàn tiền, đang chờ -> thất bại
+        paymentRepository.findTopByOrderIdOrderByCreatedAtDesc(entity.getId()).ifPresent(p -> {
+            PaymentStatus ps = PaymentStatus.fromString(p.getPaymentStatus());
+            if (ps == PaymentStatus.PAID) {
+                p.setPaymentStatus(PaymentStatus.REFUNDED.name());
+                paymentRepository.save(p);
+            } else if (ps == PaymentStatus.PENDING) {
+                p.setPaymentStatus(PaymentStatus.FAILED.name());
+                p.setPaidAt(null);
+                paymentRepository.save(p);
+            }
+        });
+
+        // 4. Lịch sử
+        String actionNote = finalReason.equals(DEFAULT_CANCEL_NOTE)
+                ? DEFAULT_CANCEL_NOTE
+                : ("Quản trị viên hủy đơn hàng: " + finalReason);
+        saveHistory(entity.getId(), oldStatus, OrderStatus.CANCELLED.name(), actionNote);
+
+        // 5. Cập nhật in_stock trên Qdrant (không làm hỏng giao dịch nếu lỗi)
+        for (Long productId : affectedProductIds) {
+            try {
+                embeddingSyncService.refreshProductPayload(productId);
+            } catch (Exception ex) {
+                log.warn("Không thể cập nhật payload embedding cho sản phẩm {}: {}", productId, ex.getMessage());
+            }
+        }
+    }
+
+    private void saveHistory(Long orderId, String oldStatus, String newStatus, String note) {
+        orderStatusHistoryRepository.save(OrderStatusHistory.builder()
+                .orderId(orderId)
                 .oldStatus(oldStatus)
-                .newStatus(OrderStatus.CANCELLED.name())
-                .changedBy(1L)
-                .note(actionNote)
+                .newStatus(newStatus)
+                .changedBy(1L) // TODO: lấy id admin từ SecurityContext khi có xác thực
+                .note(note)
                 .createdAt(LocalDateTime.now())
-                .build();
-        orderStatusHistoryRepository.save(history);
+                .build());
     }
 
     private Order findById(Long id) {

@@ -1,5 +1,9 @@
 package ecommerce.admin.controller;
 
+import jakarta.validation.Valid;
+import ecommerce.admin.dto.request.StatusRequest;
+import ecommerce.admin.dto.request.UserRoleRequest;
+
 import ecommerce.admin.dto.request.CouponRequest;
 import ecommerce.admin.dto.response.CouponResponse;
 import ecommerce.admin.service.CouponService;
@@ -32,20 +36,20 @@ public class AdminCouponController {
     }
 
     @PostMapping
-    public ApiResponse<CouponResponse> create(@RequestBody CouponRequest request) {
+    public ApiResponse<CouponResponse> create(@Valid @RequestBody CouponRequest request) {
         return ApiResponse.success("Tạo mã giảm giá thành công", service.create(request));
     }
 
     @PutMapping("/{id}")
     public ApiResponse<CouponResponse> update(@PathVariable Long id,
-            @RequestBody CouponRequest request) {
+            @Valid @RequestBody CouponRequest request) {
         return ApiResponse.success("Cập nhật mã giảm giá thành công", service.update(id, request));
     }
 
-    @PutMapping("/{id}/status")
+    @PatchMapping("/{id}/status")
     public ApiResponse<Void> updateStatus(@PathVariable Long id,
-            @RequestBody Map<String, String> payload) {
-        service.updateStatus(id, payload.get("status"));
+            @Valid @RequestBody StatusRequest payload) {
+        service.updateStatus(id, payload.getStatus());
         return ApiResponse.success("Cập nhật trạng thái mã giảm giá thành công", null);
     }
 

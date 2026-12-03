@@ -1,6 +1,6 @@
-﻿import apiClient from '@/config/axios';
+import apiClient from '@/config/axios';
 import { ApiResponse, PageResponse } from '../types';
-import { UserResponse, UserAddressResponse } from '../types';
+import { UserResponse, UserAddressResponse, UserCreateRequest, UserUpdateRequest } from '../types';
 
 const BASE_URL = '/admin/users';
 
@@ -22,7 +22,7 @@ export const updateUserStatus = async (id: number, status: string) => {
 };
 
 export const updateUserRole = async (id: number, roleId: number) => {
-  const response = await apiClient.put<ApiResponse<void>>(`${BASE_URL}/${id}/role`, { roleId });
+  const response = await apiClient.patch<ApiResponse<void>>(`${BASE_URL}/${id}/role`, { roleId });
   return response.data;
 };
 
@@ -40,4 +40,17 @@ export const getUserAddresses = async (id: number) => {
   return response.data.data;
 };
 
+export const createUser = async (data: UserCreateRequest) => {
+  const response = await apiClient.post<ApiResponse<UserResponse>>(BASE_URL, data);
+  return response.data.data;
+};
 
+export const updateUser = async (id: number, data: UserUpdateRequest) => {
+  const response = await apiClient.put<ApiResponse<UserResponse>>(`${BASE_URL}/${id}`, data);
+  return response.data.data;
+};
+
+export const resetUserPassword = async (id: number, newPassword: string) => {
+  const response = await apiClient.patch<ApiResponse<void>>(`${BASE_URL}/${id}/password`, { newPassword });
+  return response.data;
+};
