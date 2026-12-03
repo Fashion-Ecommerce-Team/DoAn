@@ -174,9 +174,7 @@ function RegisterForm() {
             <span className="text-2xl font-black font-sans uppercase tracking-tight text-neutral-950">
               SEEME®
             </span>
-            <span className="block text-[9px] font-mono tracking-widest text-neutral-500 lowercase -mt-1">
-              madeinvietnam
-            </span>
+
           </Link>
           <h1 className="text-lg font-bold uppercase tracking-wider text-neutral-900 mt-2">
             {step === 'FORM' ? 'Tạo Tài Khoản Mới' : 'Xác Thực Mã OTP Email'}
@@ -192,11 +190,10 @@ function RegisterForm() {
         {feedback && (
           <div
             role="status"
-            className={`mt-5 p-3 rounded-xs border text-xs font-medium flex items-start justify-between gap-2.5 animate-in fade-in duration-150 ${
-              feedback.type === 'success'
+            className={`mt-5 p-3 rounded-xs border text-xs font-medium flex items-start justify-between gap-2.5 animate-in fade-in duration-150 ${feedback.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
-            }`}
+              }`}
           >
             <div className="flex items-start gap-2">
               {feedback.type === 'success' ? (

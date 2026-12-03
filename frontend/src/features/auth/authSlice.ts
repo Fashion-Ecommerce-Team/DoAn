@@ -55,6 +55,8 @@ const authSlice = createSlice({
           'user',
           JSON.stringify(action.payload.user)
         );
+        localStorage.removeItem('seeme_wishlist_items');
+        window.dispatchEvent(new Event('wishlist_updated'));
       }
     },
 
@@ -91,6 +93,8 @@ const authSlice = createSlice({
       if (typeof window !== 'undefined') {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+        localStorage.removeItem('seeme_wishlist_items');
+        window.dispatchEvent(new Event('wishlist_updated'));
       }
     },
   },
