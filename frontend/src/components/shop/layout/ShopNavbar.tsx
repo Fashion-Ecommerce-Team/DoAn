@@ -3,13 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { 
-  Search, 
-  Heart, 
-  User, 
-  Menu, 
-  X, 
-  LogOut, 
+import {
+  Search,
+  Heart,
+  User,
+  Menu,
+  X,
+  LogOut,
   MapPin,
   ShieldCheck,
   ShoppingBag
@@ -39,18 +39,27 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
   const [liveWishlistCount, setLiveWishlistCount] = useState(wishlistCount);
   const [liveCartCount, setLiveCartCount] = useState(0);
 
-  // Sync real-time wishlist count
+  // Sync real-time wishlist count theo trạng thái đăng nhập
   useEffect(() => {
     const updateCount = () => {
       if (typeof window !== 'undefined') {
+        if (!isAuthenticated) {
+          setLiveWishlistCount(0);
+          return;
+        }
         const ids = wishlistApi.getLocalWishlistIds();
         setLiveWishlistCount(ids.length);
       }
     };
     updateCount();
+
+    if (isAuthenticated) {
+      wishlistApi.getWishlist(0, 50).catch(() => { });
+    }
+
     window.addEventListener('wishlist_updated', updateCount);
     return () => window.removeEventListener('wishlist_updated', updateCount);
-  }, []);
+  }, [isAuthenticated]);
 
   // Sync real-time cart count
   useEffect(() => {
@@ -96,28 +105,26 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
   // Menu trái sang tiếng Việt
   const leftNavLinks = [
     { label: 'CỬA HÀNG', href: '/products' },
-    { label: 'ÁO THUN', href: '/products?category=ao-thun' },
-    { label: 'ÁO KHOÁC', href: '/products?category=hoodie-jacket' },
+    { label: 'ÁO THUN', href: '/products?category=ao-thun-polo' },
+    { label: 'ÁO KHOÁC', href: '/products?category=ao-khoac-hoodie' },
     { label: 'BỘ SƯU TẬP', href: '/#lookbook' },
   ];
 
   // Menu phải sang tiếng Việt
   const rightNavLinks = [
-    { label: 'TIN TỨC', href: '/#lookbook' },
-    { label: 'LIÊN HỆ', href: '/#contact' },
-    { label: 'VỀ CHÚNG TÔI', href: '/#about' },
+    { label: 'LIÊN HỆ', href: '/contact' },
+    { label: 'VỀ CHÚNG TÔI', href: '/about' },
   ];
 
   return (
     <>
       {/* MAIN STICKY HEADER (DIRTY COINS STYLE) */}
       <header
-        className={`sticky top-0 z-40 w-full bg-white transition-all duration-200 border-b border-neutral-300 ${
-          isScrolled ? 'shadow-xs' : ''
-        }`}
+        className={`sticky top-0 z-40 w-full bg-white transition-all duration-200 border-b border-neutral-300 ${isScrolled ? 'shadow-xs' : ''
+          }`}
       >
         <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 h-16 sm:h-20 flex items-center justify-between">
-          
+
           {/* 1. LEFT SECTION: NAVIGATION LINKS (Desktop) / HAMBURGER (Mobile) */}
           <div className="flex items-center">
             {/* Mobile menu button */}
@@ -137,9 +144,8 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
                   <Link
                     key={item.label}
                     href={item.href}
-                    className={`text-[12px] font-semibold tracking-wider uppercase transition-colors hover:text-black ${
-                      isActive ? 'text-black font-bold' : 'text-neutral-700'
-                    }`}
+                    className={`text-[12px] font-semibold tracking-wider uppercase transition-colors hover:text-black ${isActive ? 'text-black font-bold' : 'text-neutral-700'
+                      }`}
                   >
                     {item.label}
                   </Link>
@@ -150,22 +156,20 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
 
           {/* 2. CENTER SECTION: BRAND LOGO */}
           <div className="flex flex-col items-center justify-center text-center">
-            <Link 
-              href="/" 
+            <Link
+              href="/"
               className="group flex flex-col items-center justify-center leading-none"
             >
               <span className="text-xl sm:text-2xl lg:text-[26px] font-black font-sans uppercase tracking-tight text-neutral-950 group-hover:opacity-85 transition-opacity">
                 SEEME®
               </span>
-              <span className="text-[10px] font-medium tracking-normal text-neutral-800 lowercase mt-0.5">
-                madeinvietnam
-              </span>
+
             </Link>
           </div>
 
           {/* 3. RIGHT SECTION: RIGHT NAV LINKS & PILL-SHAPED ACTION BOX */}
           <div className="flex items-center space-x-4 sm:space-x-6">
-            
+
             {/* Desktop Right Nav Links */}
             <nav className="hidden lg:flex items-center space-x-6 xl:space-x-8">
               {rightNavLinks.map((item) => (
@@ -182,7 +186,7 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
             {/* PILL-SHAPED ACTION CAPSULE (As seen in the screenshot) */}
             <div className="relative">
               <div className="flex items-center bg-neutral-200/70 hover:bg-neutral-200 border border-neutral-300 rounded-full px-3.5 py-1.5 gap-3.5 sm:gap-4 transition-colors shadow-2xs">
-                
+
                 {/* Search Button (Opens Search with Camera Image Search) */}
                 <button
                   onClick={onOpenSearch}
@@ -234,7 +238,7 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
 
               {/* User Account Dropdown Menu */}
               {userDropdownOpen && (
-                <div 
+                <div
                   className="absolute right-0 mt-2.5 w-60 bg-white rounded-sm shadow-xl border border-neutral-200 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
                   onMouseLeave={() => setUserDropdownOpen(false)}
                 >
@@ -243,11 +247,10 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
                       <div className="px-4 py-2 border-b border-neutral-100">
                         <div className="flex items-center justify-between">
                           <p className="text-[11px] text-neutral-400 font-medium uppercase tracking-wider">Tài khoản</p>
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs ${
-                            isAdminRole(currentUser?.role)
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs ${isAdminRole(currentUser?.role)
                               ? 'bg-indigo-100 text-indigo-700'
                               : 'bg-neutral-100 text-neutral-600'
-                          }`}>
+                            }`}>
                             {isAdminRole(currentUser?.role) ? 'Admin' : 'Khách hàng'}
                           </span>
                         </div>
@@ -331,8 +334,8 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           {/* Overlay */}
-          <div 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity" 
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
           />
 
@@ -342,9 +345,6 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
               <div className="flex flex-col">
                 <span className="text-lg font-black uppercase tracking-tight text-neutral-900 leading-none">
                   SEEME®
-                </span>
-                <span className="text-[9px] font-medium text-neutral-500 lowercase mt-0.5">
-                  madeinvietnam
                 </span>
               </div>
               <button

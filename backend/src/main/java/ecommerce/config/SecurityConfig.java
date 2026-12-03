@@ -64,7 +64,7 @@ public class SecurityConfig {
                                 "/v3/api-docs/**"
                         ).permitAll()
 
-                        // Public product information
+                        // Public product information & banners
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/products/**",

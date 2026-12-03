@@ -10,34 +10,34 @@ const LOOKBOOK_ITEMS = [
     title: 'NIGHT RUNNER HOODIE & CARGO',
     season: 'DROP 01 / SS26',
     image: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=800&q=80',
-    link: '/products',
+    link: '/products?category=ao-khoac-hoodie',
   },
   {
     id: 2,
     title: 'METALLIC BAG & GRAPHIC TEE',
     season: 'CYBER DROP / SS26',
     image: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=800&q=80',
-    link: '/products',
+    link: '/products?category=tui-xach-vi',
   },
   {
     id: 3,
     title: 'ACID WASH VINTAGE LOOK',
     season: 'RAW EDITIONS / SS26',
     image: 'https://images.unsplash.com/photo-1618354691373-d851c5c3a990?auto=format&fit=crop&w=800&q=80',
-    link: '/products',
+    link: '/products?category=ao-thun-polo',
   },
   {
     id: 4,
     title: 'RACING LEATHER JACKET',
     season: 'SPECIAL COLLAB / SS26',
     image: 'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=800&q=80',
-    link: '/products',
+    link: '/products?category=ao-khoac-hoodie',
   },
 ];
 
 export default function LookbookSection() {
   return (
-    <section id="lookbook" className="py-20 bg-neutral-950 text-white border-t border-neutral-800">
+    <section id="lookbook" className="scroll-mt-24 py-20 bg-neutral-950 text-white border-t border-neutral-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Section Header */}
@@ -66,8 +66,9 @@ export default function LookbookSection() {
         {/* Lookbook Gallery Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {LOOKBOOK_ITEMS.map((item) => (
-            <div 
+            <Link
               key={item.id}
+              href={item.link}
               className="group relative flex flex-col bg-neutral-900 border border-neutral-800 overflow-hidden"
             >
               {/* Image with 4:5 aspect */}
@@ -97,7 +98,7 @@ export default function LookbookSection() {
                   </span>
                 </div>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
 

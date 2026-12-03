@@ -3,12 +3,24 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { publicBannerApi } from '@/features/admin/services/adminBanner.api';
 
 interface HeroBannerProps {
   onOpenAiSearch?: () => void;
 }
 
-const SLIDES = [
+interface HeroSlide {
+  id: number;
+  tag: string;
+  title: string;
+  subtitle: string;
+  ctaText: string;
+  ctaLink: string;
+  secondaryCtaText?: string;
+  bgImage: string;
+}
+
+const FALLBACK_SLIDES: HeroSlide[] = [
   {
     id: 1,
     tag: 'SEEME SS26 COLLECTION',
@@ -19,51 +31,64 @@ const SLIDES = [
     secondaryCtaText: 'TẤT CẢ SẢN PHẨM',
     bgImage: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=1920&q=85',
   },
-  {
-    id: 2,
-    tag: 'NEW DROP THIS WEEK',
-    title: 'Y2K CYBER MONOGRAM',
-    subtitle: 'Họa tiết Monogram kinh điển kết hợp chất liệu nỉ bông định lượng cao 420GSM.',
-    ctaText: 'XEM BỘ SƯU TẬP',
-    ctaLink: '/products?category=hoodie-jacket',
-    secondaryCtaText: 'TẤT CẢ SẢN PHẨM',
-    bgImage: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1920&q=85',
-  },
-  {
-    id: 3,
-    tag: 'CONTEMPORARY STREETWEAR',
-    title: 'TIMELESS URBAN ESSENTIALS',
-    subtitle: 'Những thiết kế tối giản, phom dáng rộng rãi mang đậm dấu ấn cá nhân của SEEME.',
-    ctaText: 'MUA NGAY',
-    ctaLink: '/products',
-    secondaryCtaText: 'XEM SẢN PHẨM MỚI',
-    bgImage: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=1920&q=85',
-  },
 ];
 
 export default function HeroBanner({ onOpenAiSearch }: HeroBannerProps) {
+  const [slides, setSlides] = useState<HeroSlide[]>(FALLBACK_SLIDES);
   const [currentSlide, setCurrentSlide] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    publicBannerApi
+      .getActive('HERO')
+      .then((banners) => {
+        if (!active || !banners || banners.length === 0) return;
+        const sorted = [...banners].sort((a, b) => (a.displayOrder ?? 1) - (b.displayOrder ?? 1));
+        setSlides(
+          sorted.map((b, idx) => ({
+            id: b.id,
+            tag: `SEEME COLLECTION #${idx + 1}`,
+            title: b.title,
+            subtitle: b.subtitle || '',
+            ctaText: 'KHÁM PHÁ NGAY',
+            ctaLink: b.linkUrl && b.linkUrl.trim() ? b.linkUrl.trim() : '/products',
+            secondaryCtaText: 'TẤT CẢ SẢN PHẨM',
+            bgImage: b.imageUrl,
+          }))
+        );
+        setCurrentSlide(0);
+      })
+      .catch(() => {
+        // Giữ fallback nếu API chưa sẵn sàng
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (onOpenAiSearch) {
       // prop registered
     }
+    if (slides.length <= 1) return;
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % SLIDES.length);
+      setCurrentSlide((prev) => (prev + 1) % slides.length);
     }, 6000);
     return () => clearInterval(timer);
-  }, []);
+  }, [slides.length, onOpenAiSearch]);
 
-  const slide = SLIDES[currentSlide];
+  const slide = slides[currentSlide] || slides[0];
 
   return (
     <div className="relative w-full h-[75vh] min-h-[500px] max-h-[800px] bg-neutral-950 overflow-hidden">
-      {SLIDES.map((s, idx) => (
+      {slides.map((s, idx) => (
         <div
           key={s.id}
-          className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${idx === currentSlide ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none'
-            } transition-transform duration-[7000ms]`}
+          className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
+            idx === currentSlide ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none'
+          } transition-transform duration-[7000ms]`}
         >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={s.bgImage}
             alt={s.title}
@@ -75,8 +100,7 @@ export default function HeroBanner({ onOpenAiSearch }: HeroBannerProps) {
 
       <div className="relative z-10 max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex flex-col justify-end pb-16 sm:pb-20">
         <div className="max-w-2xl space-y-4">
-
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-md border border-white/20 text-white text-[11px] font-mono tracking-widest uppercase rounded-xs">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-md border border-white/20 text-white text-[11px] font-sans font-semibold tracking-widest uppercase rounded-xs">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             {slide.tag}
           </div>
@@ -85,9 +109,11 @@ export default function HeroBanner({ onOpenAiSearch }: HeroBannerProps) {
             {slide.title}
           </h1>
 
-          <p className="text-sm sm:text-base text-neutral-300 font-normal leading-relaxed max-w-lg">
-            {slide.subtitle}
-          </p>
+          {slide.subtitle && (
+            <p className="text-sm sm:text-base text-neutral-300 font-normal leading-relaxed max-w-lg">
+              {slide.subtitle}
+            </p>
+          )}
 
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <Link
@@ -107,41 +133,42 @@ export default function HeroBanner({ onOpenAiSearch }: HeroBannerProps) {
               </Link>
             )}
           </div>
-
         </div>
       </div>
 
       {/* SLIDE NAVIGATION CONTROLS */}
-      <div className="absolute bottom-6 right-6 z-20 flex items-center gap-2">
-        <button
-          onClick={() => setCurrentSlide((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)}
-          className="w-9 h-9 rounded-full bg-black/50 hover:bg-black border border-white/20 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
-          aria-label="Previous slide"
-        >
-          <ChevronLeft size={18} />
-        </button>
+      {slides.length > 1 && (
+        <div className="absolute bottom-6 right-6 z-20 flex items-center gap-2">
+          <button
+            onClick={() => setCurrentSlide((prev) => (prev - 1 + slides.length) % slides.length)}
+            className="w-9 h-9 rounded-full bg-black/50 hover:bg-black border border-white/20 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
+            aria-label="Previous slide"
+          >
+            <ChevronLeft size={18} />
+          </button>
 
-        <div className="flex gap-1.5 px-2">
-          {SLIDES.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setCurrentSlide(i)}
-              className={`h-1.5 transition-all duration-300 rounded-full ${i === currentSlide ? 'w-8 bg-white' : 'w-2 bg-white/40'
+          <div className="flex gap-1.5 px-2">
+            {slides.map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setCurrentSlide(i)}
+                className={`h-1.5 transition-all duration-300 rounded-full ${
+                  i === currentSlide ? 'w-8 bg-white' : 'w-2 bg-white/40'
                 }`}
-              aria-label={`Go to slide ${i + 1}`}
-            />
-          ))}
+                aria-label={`Go to slide ${i + 1}`}
+              />
+            ))}
+          </div>
+
+          <button
+            onClick={() => setCurrentSlide((prev) => (prev + 1) % slides.length)}
+            className="w-9 h-9 rounded-full bg-black/50 hover:bg-black border border-white/20 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
+            aria-label="Next slide"
+          >
+            <ChevronRight size={18} />
+          </button>
         </div>
-
-        <button
-          onClick={() => setCurrentSlide((prev) => (prev + 1) % SLIDES.length)}
-          className="w-9 h-9 rounded-full bg-black/50 hover:bg-black border border-white/20 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
-          aria-label="Next slide"
-        >
-          <ChevronRight size={18} />
-        </button>
-      </div>
-
+      )}
     </div>
   );
 }
