@@ -84,9 +84,22 @@ function ProfileContent() {
     currentPassword: '',
     newPassword: '',
     confirmPassword: '',
+    otp: '',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [devOtp, setDevOtp] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setOtpCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpCooldown]);
 
   // Orders History State
   const [orders, setOrders] = useState<OrderSummary[]>([]);
@@ -348,7 +361,25 @@ function ProfileContent() {
     }
   };
 
-  // 6. Handle Change Password
+  // 6. Handle Send Change Password OTP
+  const handleSendPasswordOtp = async () => {
+    if (otpSending || otpCooldown > 0) return;
+    setOtpSending(true);
+    try {
+      const res = await profileApi.sendChangePasswordOtp();
+      setOtpSent(true);
+      setOtpCooldown(60);
+      setDevOtp(res.data?.devOtp || null);
+      toast.success(res.message);
+    } catch (err: unknown) {
+      const apiErr = err as ApiError;
+      toast.error(apiErr.response?.data?.message || 'Không thể gửi mã xác minh. Vui lòng thử lại.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  // 7. Handle Change Password
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (passwordForm.newPassword.length < 6) {
@@ -359,15 +390,25 @@ function ProfileContent() {
       toast.error('Mật khẩu xác nhận không khớp');
       return;
     }
+    if (!passwordForm.otp.trim() || passwordForm.otp.trim().length !== 6) {
+      toast.error('Vui lòng nhập đầy đủ mã xác minh 6 chữ số đã gửi tới email');
+      return;
+    }
 
     setPasswordSaving(true);
     try {
-      const msg = await profileApi.changePassword(passwordForm);
+      const msg = await profileApi.changePassword({
+        ...passwordForm,
+        otp: passwordForm.otp.trim(),
+      });
       toast.success(msg || 'Đổi mật khẩu thành công!');
-      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '', otp: '' });
+      setOtpSent(false);
+      setOtpCooldown(0);
+      setDevOtp(null);
     } catch (err: unknown) {
       const apiErr = err as ApiError;
-      toast.error(apiErr.response?.data?.message || 'Đổi mật khẩu thất bại. Mật khẩu hiện tại không đúng.');
+      toast.error(apiErr.response?.data?.message || 'Đổi mật khẩu thất bại. Vui lòng kiểm tra lại mật khẩu hiện tại và mã OTP.');
     } finally {
       setPasswordSaving(false);
     }
@@ -777,13 +818,69 @@ function ProfileContent() {
                     </div>
                   </div>
 
+                  {/* Xác minh mã OTP qua Email */}
+                  <div className="pt-2 border-t border-neutral-200">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1.5">
+                      Mã xác minh qua Email (OTP) *
+                    </label>
+                    <p className="text-xs text-neutral-500 mb-2.5">
+                      Mã xác minh 6 chữ số sẽ được gửi tới{' '}
+                      <span className="font-semibold text-neutral-800">{profile?.email || 'email của bạn'}</span>
+                    </p>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          required
+                          value={passwordForm.otp}
+                          onChange={(e) =>
+                            setPasswordForm({
+                              ...passwordForm,
+                              otp: e.target.value.replace(/\D/g, '').slice(0, 6),
+                            })
+                          }
+                          className="w-full pl-9 pr-3.5 py-2.5 bg-neutral-50 border border-neutral-300 text-sm tracking-[0.25em] font-semibold focus:border-black focus:bg-white focus:outline-none transition-all"
+                          placeholder="000000"
+                        />
+                        <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSendPasswordOtp}
+                        disabled={otpSending || otpCooldown > 0}
+                        className="px-4 py-2.5 border border-black bg-white text-black hover:bg-black hover:text-white text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+                      >
+                        {otpSending
+                          ? 'Đang gửi...'
+                          : otpCooldown > 0
+                            ? `Gửi lại (${otpCooldown}s)`
+                            : otpSent
+                              ? 'Gửi lại mã'
+                              : 'Gửi mã OTP'}
+                      </button>
+                    </div>
+                    {otpSent && (
+                      <p className="text-xs text-emerald-700 mt-2 flex items-center gap-1.5">
+                        <CheckCircle2 size={14} className="shrink-0" />
+                        <span>Mã xác minh có hiệu lực trong 5 phút. Vui lòng kiểm tra hộp thư (kể cả mục Spam).</span>
+                      </p>
+                    )}
+                    {devOtp && (
+                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 mt-2">
+                        Mã OTP (Dev mode): <span className="font-bold tracking-widest">{devOtp}</span>
+                      </p>
+                    )}
+                  </div>
+
                   <div className="pt-3">
                     <button
                       type="submit"
-                      disabled={passwordSaving}
-                      className="px-8 py-3 bg-black text-white text-xs font-bold uppercase tracking-widest hover:bg-neutral-800 transition-colors disabled:opacity-50 cursor-pointer"
+                      disabled={passwordSaving || passwordForm.otp.trim().length !== 6}
+                      className="px-8 py-3 bg-black text-white text-xs font-bold uppercase tracking-widest hover:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      {passwordSaving ? 'Đang cập nhật...' : 'Đổi Mật Khẩu'}
+                      {passwordSaving ? 'Đang cập nhật...' : 'Xác Nhận & Đổi Mật Khẩu'}
                     </button>
                   </div>
                 </form>

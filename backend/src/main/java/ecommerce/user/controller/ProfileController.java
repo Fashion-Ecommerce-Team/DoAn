@@ -1,5 +1,6 @@
 package ecommerce.user.controller;
 
+import ecommerce.auth.dto.OtpResponse;
 import ecommerce.common.response.ApiResponse;
 import ecommerce.common.util.SecurityUtils;
 import ecommerce.security.CustomUserDetails;
@@ -44,8 +45,20 @@ public class ProfileController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật thông tin cá nhân thành công!", response));
     }
 
+    @PostMapping("/change-password/send-otp")
+    @Operation(summary = "Gửi mã OTP đổi mật khẩu", description = "Gửi mã xác minh 6 số tới email của người dùng đang đăng nhập để xác nhận đổi mật khẩu")
+    public ResponseEntity<ApiResponse<OtpResponse>> sendChangePasswordOtp(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        String email = resolveEmail(userDetails);
+        OtpResponse response = userService.sendChangePasswordOtp(email);
+        String message = response.isMailSent()
+                ? "Mã xác minh đã được gửi tới email " + response.getEmail()
+                : "Đã tạo mã xác minh (chế độ dev, vui lòng kiểm tra mã hiển thị hoặc console).";
+        return ResponseEntity.ok(ApiResponse.success(message, response));
+    }
+
     @PutMapping("/change-password")
-    @Operation(summary = "Đổi mật khẩu", description = "Thay đổi mật khẩu đăng nhập của người dùng")
+    @Operation(summary = "Đổi mật khẩu", description = "Thay đổi mật khẩu đăng nhập của người dùng sau khi xác minh mã OTP qua email")
     public ResponseEntity<ApiResponse<Void>> changePassword(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody ChangePasswordRequest request) {

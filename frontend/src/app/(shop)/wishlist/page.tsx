@@ -16,17 +16,25 @@ export default function WishlistPage() {
   const [totalElements, setTotalElements] = useState<number>(0);
 
   const loadWishlist = useCallback(async () => {
+    if (!isAuthenticated) {
+      wishlistApi.clearLocalWishlist();
+      setWishlistItems([]);
+      setTotalElements(0);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await wishlistApi.getWishlist(0, 50);
       setWishlistItems(data?.content || []);
       setTotalElements(data?.totalElements || 0);
     } catch {
-      // ignore
+      setWishlistItems([]);
+      setTotalElements(0);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     loadWishlist();
@@ -53,10 +61,10 @@ export default function WishlistPage() {
       {/* Header */}
       <div className="border-b border-neutral-200 bg-neutral-50/60 py-8 sm:py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-neutral-500 mb-2">
-            <Link href="/" className="hover:text-black">Trang chủ</Link>
-            <span>/</span>
-            <span className="text-black font-semibold">Danh sách yêu thích</span>
+          <div className="flex items-center gap-2 text-xs font-sans font-medium tracking-wide text-neutral-500 mb-2">
+            <Link href="/" className="hover:text-black transition-colors">Trang chủ</Link>
+            <span className="text-neutral-300">/</span>
+            <span className="text-neutral-900 font-semibold">Danh sách yêu thích</span>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -64,8 +72,8 @@ export default function WishlistPage() {
               <h1 className="text-2xl sm:text-4xl font-black uppercase tracking-tight text-neutral-950">
                 Sản Phẩm Yêu Thích
               </h1>
-              <p className="text-xs text-neutral-500 mt-1 font-mono uppercase tracking-wider">
-                {totalElements} THIẾT KẾ ĐÃ ĐƯỢC LƯU
+              <p className="text-xs text-neutral-500 mt-1.5 font-sans font-medium tracking-wide">
+                {totalElements.toLocaleString('vi-VN')} sản phẩm đã lưu
               </p>
             </div>
 
@@ -81,24 +89,24 @@ export default function WishlistPage() {
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-        {/* Guest Sync Banner */}
-        {!isAuthenticated && (
-          <div className="mb-8 p-4 bg-neutral-50 border border-neutral-200 rounded-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-neutral-700">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span>
-                Danh sách yêu thích đang được lưu trên trình duyệt của bạn. Hãy <strong>đăng nhập</strong> để đồng bộ và lưu vĩnh viễn trên mọi thiết bị.
-              </span>
-            </div>
+        {/* Require Login State */}
+        {!isAuthenticated ? (
+          <div className="py-20 text-center border-2 border-dashed border-neutral-200 rounded-xs">
+            <Heart size={36} className="mx-auto text-neutral-300 mb-3" />
+            <h3 className="text-base font-bold uppercase tracking-wider text-neutral-800">
+              Vui lòng đăng nhập để xem danh sách yêu thích
+            </h3>
+            <p className="text-xs text-neutral-500 mt-1 max-w-sm mx-auto">
+              Danh sách sản phẩm yêu thích được lưu riêng theo từng tài khoản khách hàng.
+            </p>
             <Link
               href="/login?redirect=/wishlist"
-              className="px-4 py-2 bg-black text-white font-bold uppercase tracking-wider text-[11px] rounded-xs hover:bg-neutral-800 transition-colors shrink-0 text-center"
+              className="mt-6 px-6 py-2.5 bg-black text-white text-xs font-bold uppercase tracking-widest hover:bg-neutral-800 transition-colors inline-flex items-center gap-2 rounded-xs"
             >
-              Đăng nhập đồng bộ
+              Đăng Nhập Ngay <ArrowRight size={14} />
             </Link>
           </div>
-        )}
-        {loading ? (
+        ) : loading ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {[...Array(4)].map((_, i) => (
               <div key={i} className="animate-pulse space-y-3">
@@ -164,7 +172,7 @@ export default function WishlistPage() {
 
                   {/* Info */}
                   <div className="space-y-1">
-                    <span className="text-[10px] font-mono tracking-widest uppercase text-neutral-400 block truncate">
+                    <span className="text-[10px] font-sans font-semibold tracking-wider uppercase text-neutral-400 block truncate">
                       {item.categoryName || 'SEEME STREETWEAR'}
                     </span>
                     <Link
