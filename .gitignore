@@ -40,6 +40,7 @@ backend/.env
 doc/
 import_fashion_data.sql
 generate_import_sql.py
+scripts/myntra_import.sql
 backend_backup_temp/
 ai-service_local_backup/
 scratch/

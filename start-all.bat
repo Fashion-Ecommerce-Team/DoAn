@@ -25,7 +25,20 @@ if not "%JAVA_HOME%"=="" (
     echo [CANH BAO] Khong tim thay JAVA_HOME, se dung java mac dinh trong PATH.
 )
 
-:: 2. Khoi dong AI Service (Python FastAPI - Port 8001)
+:: 2. Khoi dong Qdrant Vector DB (Port 6333)
+netstat -ano | findstr ":6333 " | findstr "LISTENING" >nul
+if %errorlevel%==0 (
+    echo [SKIP] Qdrant da chay san tren cong 6333.
+) else (
+    if exist "C:\qdrant\qdrant.exe" (
+        echo [1/4] Dang khoi dong Qdrant Vector DB (Port 6333)...
+        start "Qdrant Vector DB (Port 6333)" /D "C:\qdrant" cmd /k "qdrant.exe"
+    ) else (
+        echo [CANH BAO] Khong tim thay C:\qdrant\qdrant.exe.
+    )
+)
+
+:: 3. Khoi dong AI Service (Python FastAPI - Port 8001)
 netstat -ano | findstr ":8001 " | findstr "LISTENING" >nul
 if %errorlevel%==0 (
     echo [SKIP] AI Service da chay san tren cong 8001.
@@ -33,25 +46,25 @@ if %errorlevel%==0 (
     set "AI_PYTHON=python"
     if exist "%ROOT_DIR%\ai-service\venv\Scripts\python.exe" set "AI_PYTHON=%ROOT_DIR%\ai-service\venv\Scripts\python.exe"
     if exist "%ROOT_DIR%\ai-service\.venv\Scripts\python.exe" set "AI_PYTHON=%ROOT_DIR%\ai-service\.venv\Scripts\python.exe"
-    echo [1/3] Dang khoi dong AI Service (Port 8001)...
+    echo [2/4] Dang khoi dong AI Service (Port 8001)...
     start "AI Service (Port 8001)" /D "%ROOT_DIR%\ai-service" cmd /k ""!AI_PYTHON!" run.py"
 )
 
-:: 3. Khoi dong Backend (Spring Boot - Port 8080)
+:: 4. Khoi dong Backend (Spring Boot - Port 8080)
 netstat -ano | findstr ":8080 " | findstr "LISTENING" >nul
 if %errorlevel%==0 (
     echo [SKIP] Backend Spring Boot da chay san tren cong 8080.
 ) else (
-    echo [2/3] Dang khoi dong Backend Spring Boot (Port 8080)...
+    echo [3/4] Dang khoi dong Backend Spring Boot (Port 8080)...
     start "Backend Spring Boot (Port 8080)" /D "%ROOT_DIR%\backend" cmd /k "mvnw.cmd spring-boot:run"
 )
 
-:: 4. Khoi dong Frontend (Next.js - Port 3000)
+:: 5. Khoi dong Frontend (Next.js - Port 3000)
 netstat -ano | findstr ":3000 " | findstr "LISTENING" >nul
 if %errorlevel%==0 (
     echo [SKIP] Frontend Next.js da chay san tren cong 3000.
 ) else (
-    echo [3/3] Dang khoi dong Frontend Next.js (Port 3000)...
+    echo [4/4] Dang khoi dong Frontend Next.js (Port 3000)...
     if exist "%ROOT_DIR%\frontend\node_modules" (
         start "Frontend Next.js (Port 3000)" /D "%ROOT_DIR%\frontend" cmd /k "npm run dev"
     ) else (
@@ -61,11 +74,12 @@ if %errorlevel%==0 (
 
 echo.
 echo ============================================================
-echo   DA MO 3 CUA SO DICH VU THANH CONG!
+echo   DA MO 4 CUA SO DICH VU THANH CONG!
 echo ------------------------------------------------------------
 echo   - Frontend Web   : http://localhost:3000
 echo   - Backend API    : http://localhost:8080
 echo   - AI Service API : http://localhost:8001/docs
+echo   - Qdrant Vector  : http://localhost:6333/dashboard
 echo ------------------------------------------------------------
 echo   Luu y: Dam bao MariaDB/MySQL (cong 3306) da duoc bat.
 echo   De tat toan bo dich vu, hay chay file: stop-all.bat

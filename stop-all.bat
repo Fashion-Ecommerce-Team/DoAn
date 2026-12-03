@@ -3,11 +3,11 @@ chcp 65001 >nul
 setlocal enabledelayedexpansion
 
 echo ============================================================
-echo   DANG DUNG TOAN BO DICH VU (PORTS: 3000, 8080, 8001)
+echo   DANG DUNG TOAN BO DICH VU (PORTS: 3000, 8080, 8001, 6333)
 echo ============================================================
 echo.
 
-for %%P in (8001 8080 3000) do (
+for %%P in (6333 8001 8080 3000) do (
     set "FOUND=0"
     for /f "tokens=5" %%A in ('netstat -ano ^| findstr ":%%P " ^| findstr "LISTENING" 2^>nul') do (
         if not "%%A"=="0" (
