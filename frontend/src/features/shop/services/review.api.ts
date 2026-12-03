@@ -23,6 +23,8 @@ export interface ProductReviewSummary {
   totalReviews: number;
   ratingCounts: Record<number, number>;
   reviews: PageResponse<ReviewItem>;
+  canReview?: boolean;
+  hasReviewed?: boolean;
 }
 
 export interface CreateReviewPayload {

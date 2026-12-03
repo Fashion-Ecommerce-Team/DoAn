@@ -25,4 +25,10 @@ public class ProductReviewSummaryResponse {
 
     @Schema(description = "Danh sách đánh giá phân trang")
     private PageResponse<ReviewResponse> reviews;
+
+    @Schema(description = "Người dùng hiện tại có đủ điều kiện viết đánh giá không (đã mua hoàn thành & chưa đánh giá)")
+    private Boolean canReview;
+
+    @Schema(description = "Người dùng hiện tại đã đánh giá sản phẩm này chưa")
+    private Boolean hasReviewed;
 }

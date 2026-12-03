@@ -1,5 +1,7 @@
 package ecommerce.product.service;
 
+import ecommerce.admin.client.AiEmbeddingClient;
+import ecommerce.admin.client.QdrantClient;
 import ecommerce.common.exception.BadRequestException;
 import ecommerce.common.response.PageResponse;
 import ecommerce.product.client.AiServiceClient;
@@ -15,13 +17,8 @@ import ecommerce.user.entity.User;
 import ecommerce.user.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -40,24 +37,32 @@ public class FashionClipService {
     private final SearchLogRepository searchLogRepository;
     private final UserRepository userRepository;
     private final AiServiceClient aiServiceClient;
+    private final AiEmbeddingClient aiEmbeddingClient;
+    private final QdrantClient qdrantClient;
 
     public FashionClipService(ProductRepository productRepository,
                               SearchLogRepository searchLogRepository,
                               UserRepository userRepository,
                               AiServiceClient aiServiceClient) {
+        this(productRepository, searchLogRepository, userRepository, aiServiceClient, null, null);
+    }
+
+    @Autowired
+    public FashionClipService(ProductRepository productRepository,
+                              SearchLogRepository searchLogRepository,
+                              UserRepository userRepository,
+                              AiServiceClient aiServiceClient,
+                              AiEmbeddingClient aiEmbeddingClient,
+                              QdrantClient qdrantClient) {
         this.productRepository = productRepository;
         this.searchLogRepository = searchLogRepository;
         this.userRepository = userRepository;
         this.aiServiceClient = aiServiceClient;
+        this.aiEmbeddingClient = aiEmbeddingClient;
+        this.qdrantClient = qdrantClient;
     }
 
-    @Async
-    @EventListener(ApplicationReadyEvent.class)
-    public void onApplicationReady() {
-        // Initial sync of catalog to AI service
-        syncCatalog();
-    }
-
+    @Transactional(readOnly = true)
     public int syncCatalog() {
         try {
             List<Product> products = productRepository.findAll();
@@ -101,22 +106,29 @@ public class FashionClipService {
             throw new BadRequestException("Vui lòng tải lên file ảnh hoặc nhập đường dẫn ảnh (imageUrl)!");
         }
 
-        // 1. Lấy candidate IDs theo bộ lọc (nếu có lọc theo danh mục, giá, thương hiệu...)
-        List<Long> candidateIds = getFilteredProductIds(filter);
+        List<AiServiceClient.AiSearchResultItem> aiResults = searchQdrantByImage(bytes, filename, imageUrl, 120);
 
-        int topK = 50;
-        List<AiServiceClient.AiSearchResultItem> aiResults = aiServiceClient.searchByImage(
-                bytes, filename, imageUrl, candidateIds, topK
-        );
+        // Fallback về in-memory AI service nếu Qdrant chưa có dữ liệu
+        Set<Long> allowedIds = hasActiveFilters(filter) ? new HashSet<>(getFilteredProductIds(filter)) : null;
+        if (aiResults.isEmpty()) {
+            List<Long> candidateList = allowedIds != null ? new ArrayList<>(allowedIds) : Collections.emptyList();
+            aiResults = aiServiceClient.searchByImage(bytes, filename, imageUrl, candidateList, 50);
+        } else if (allowedIds != null) {
+            aiResults = aiResults.stream()
+                    .filter(r -> allowedIds.contains(r.getProductId()))
+                    .toList();
+        }
 
-        // 2. Chuyển đổi thành ProductSummaryResponse theo thứ tự tương đồng Fashion-CLIP
-        List<ProductSummaryResponse> content = mapAndRankProducts(aiResults, candidateIds, filter);
-
-        // 3. Phân trang kết quả
+        List<ProductSummaryResponse> content = mapAndRankProducts(aiResults, allowedIds);
         PageResponse<ProductSummaryResponse> pagedResponse = paginateResults(content, filter);
 
-        // 4. Lưu log tìm kiếm
-        saveSearchLog(userEmail, null, imageUrl != null ? imageUrl : (filename != null ? "[Uploaded File: " + filename + "]" : "image_search"), "IMAGE", pagedResponse.getTotalElements());
+        saveSearchLog(
+                userEmail,
+                null,
+                imageUrl != null ? imageUrl : (filename != null ? "[Uploaded File: " + filename + "]" : "image_search"),
+                "IMAGE",
+                pagedResponse.getTotalElements()
+        );
 
         return pagedResponse;
     }
@@ -142,34 +154,135 @@ public class FashionClipService {
 
         double weight = (imageWeight != null && imageWeight >= 0.0 && imageWeight <= 1.0) ? imageWeight : 0.7;
 
-        List<Long> candidateIds = getFilteredProductIds(filter);
+        List<AiServiceClient.AiSearchResultItem> aiResults = searchQdrantHybrid(bytes, filename, imageUrl, keyword, weight, 120);
 
-        int topK = 50;
-        List<AiServiceClient.AiSearchResultItem> aiResults = aiServiceClient.searchHybrid(
-                bytes, filename, imageUrl, keyword, weight, candidateIds, topK
-        );
+        Set<Long> allowedIds = hasActiveFilters(filter) ? new HashSet<>(getFilteredProductIds(filter)) : null;
+        if (aiResults.isEmpty()) {
+            List<Long> candidateList = allowedIds != null ? new ArrayList<>(allowedIds) : Collections.emptyList();
+            aiResults = aiServiceClient.searchHybrid(bytes, filename, imageUrl, keyword, weight, candidateList, 50);
+        } else if (allowedIds != null) {
+            aiResults = aiResults.stream()
+                    .filter(r -> allowedIds.contains(r.getProductId()))
+                    .toList();
+        }
 
-        List<ProductSummaryResponse> content = mapAndRankProducts(aiResults, candidateIds, filter);
-
+        List<ProductSummaryResponse> content = mapAndRankProducts(aiResults, allowedIds);
         PageResponse<ProductSummaryResponse> pagedResponse = paginateResults(content, filter);
 
-        saveSearchLog(userEmail, keyword, imageUrl != null ? imageUrl : (filename != null ? "[Uploaded File: " + filename + "]" : null), "HYBRID", pagedResponse.getTotalElements());
+        saveSearchLog(
+                userEmail,
+                keyword,
+                imageUrl != null ? imageUrl : (filename != null ? "[Uploaded File: " + filename + "]" : null),
+                "HYBRID",
+                pagedResponse.getTotalElements()
+        );
 
         return pagedResponse;
+    }
+
+    private List<AiServiceClient.AiSearchResultItem> searchQdrantByImage(
+            byte[] bytes, String filename, String imageUrl, int limit) {
+        if (aiEmbeddingClient == null || qdrantClient == null) {
+            return Collections.emptyList();
+        }
+        try {
+            List<Double> vector = (bytes != null && bytes.length > 0)
+                    ? aiEmbeddingClient.embedImageFile(bytes, filename != null ? filename : "query.jpg")
+                    : aiEmbeddingClient.embedImageUrl(imageUrl.trim());
+            return toAiSearchItems(qdrantClient.searchProducts(vector, limit, 0.0));
+        } catch (Exception e) {
+            log.warn("Qdrant image search failed: {}", e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    private List<AiServiceClient.AiSearchResultItem> searchQdrantHybrid(
+            byte[] bytes, String filename, String imageUrl, String keyword, double imageWeight, int limit) {
+        if (aiEmbeddingClient == null || qdrantClient == null) {
+            return Collections.emptyList();
+        }
+        try {
+            List<Double> imgVec = null;
+            if (bytes != null && bytes.length > 0) {
+                imgVec = aiEmbeddingClient.embedImageFile(bytes, filename != null ? filename : "query.jpg");
+            } else if (imageUrl != null && !imageUrl.isBlank()) {
+                imgVec = aiEmbeddingClient.embedImageUrl(imageUrl.trim());
+            }
+
+            List<Double> txtVec = null;
+            if (keyword != null && !keyword.isBlank()) {
+                SemanticQueryParser.ParsedQuery parsed = SemanticQueryParser.parse(keyword);
+                String clipQuery = parsed.englishSemanticQuery().isBlank() ? keyword.trim() : parsed.englishSemanticQuery();
+                txtVec = aiEmbeddingClient.embedText(clipQuery);
+            }
+
+            List<Double> finalVec;
+            if (imgVec != null && txtVec != null && imgVec.size() == txtVec.size()) {
+                double txtWeight = 1.0 - imageWeight;
+                double[] combined = new double[imgVec.size()];
+                double normSq = 0.0;
+                for (int i = 0; i < combined.length; i++) {
+                    combined[i] = imageWeight * imgVec.get(i) + txtWeight * txtVec.get(i);
+                    normSq += combined[i] * combined[i];
+                }
+                double norm = Math.sqrt(normSq);
+                List<Double> normalized = new ArrayList<>(combined.length);
+                for (double v : combined) {
+                    normalized.add(norm > 0 ? v / norm : 0.0);
+                }
+                finalVec = normalized;
+            } else if (imgVec != null) {
+                finalVec = imgVec;
+            } else if (txtVec != null) {
+                finalVec = txtVec;
+            } else {
+                return Collections.emptyList();
+            }
+
+            return toAiSearchItems(qdrantClient.searchProducts(finalVec, limit, 0.0));
+        } catch (Exception e) {
+            log.warn("Qdrant hybrid search failed: {}", e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    private List<AiServiceClient.AiSearchResultItem> toAiSearchItems(Map<Long, Double> qdrantScores) {
+        if (qdrantScores == null || qdrantScores.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<AiServiceClient.AiSearchResultItem> items = new ArrayList<>(qdrantScores.size());
+        for (Map.Entry<Long, Double> entry : qdrantScores.entrySet()) {
+            AiServiceClient.AiSearchResultItem item = new AiServiceClient.AiSearchResultItem();
+            item.setProductId(entry.getKey());
+            double clamped = Math.max(0.0, Math.min(1.0, entry.getValue()));
+            item.setSimilarity(Math.round(clamped * 10000.0) / 10000.0);
+            items.add(item);
+        }
+        return items;
+    }
+
+    private boolean hasActiveFilters(ProductFilterRequest filter) {
+        if (filter == null) return false;
+        return filter.getCategoryId() != null
+                || (filter.getCategorySlug() != null && !filter.getCategorySlug().isBlank())
+                || filter.getBrandId() != null
+                || (filter.getBrandSlug() != null && !filter.getBrandSlug().isBlank())
+                || (filter.getGender() != null && !filter.getGender().isBlank())
+                || filter.getMinPrice() != null
+                || filter.getMaxPrice() != null;
     }
 
     private List<Long> getFilteredProductIds(ProductFilterRequest filter) {
         if (filter == null) {
             return Collections.emptyList();
         }
-        Specification<Product> spec = ProductSpecification.filter(filter);
+        Specification<Product> spec = ProductSpecification.filterWithoutKeyword(filter);
         return productRepository.findAll(spec).stream().map(Product::getId).toList();
     }
 
     private List<ProductSummaryResponse> mapAndRankProducts(
             List<AiServiceClient.AiSearchResultItem> aiResults,
-            List<Long> fallbackCandidateIds,
-            ProductFilterRequest filter) {
+            Set<Long> allowedIds) {
 
         if (aiResults != null && !aiResults.isEmpty()) {
             List<Long> productIds = aiResults.stream().map(AiServiceClient.AiSearchResultItem::getProductId).toList();
@@ -177,31 +290,31 @@ public class FashionClipService {
                     .collect(Collectors.toMap(
                             AiServiceClient.AiSearchResultItem::getProductId,
                             AiServiceClient.AiSearchResultItem::getSimilarity,
-                            (s1, s2) -> s1
+                            Math::max
                     ));
 
             Map<Long, Product> productMap = productRepository.findAllById(productIds).stream()
+                    .filter(p -> "ACTIVE".equalsIgnoreCase(p.getStatus()) && p.getDeletedAt() == null)
                     .collect(Collectors.toMap(Product::getId, Function.identity()));
 
             List<ProductSummaryResponse> list = new ArrayList<>();
             for (Long pid : productIds) {
                 Product p = productMap.get(pid);
                 if (p != null) {
-                    Double score = scoreMap.get(pid);
-                    list.add(ProductSummaryResponse.fromEntityWithScore(p, score));
+                    list.add(ProductSummaryResponse.fromEntityWithScore(p, scoreMap.get(pid)));
                 }
             }
             return list;
         }
 
-        // Fallback: nếu AI service tạm thời chưa sẵn sàng hoặc rỗng, trả về danh sách sản phẩm theo bộ lọc
-        List<Long> idsToFetch = (fallbackCandidateIds != null && !fallbackCandidateIds.isEmpty())
-                ? fallbackCandidateIds
-                : productRepository.findAll().stream().map(Product::getId).toList();
-
-        return productRepository.findAllById(idsToFetch).stream()
-                .map(p -> ProductSummaryResponse.fromEntityWithScore(p, 0.75))
-                .toList();
+        // Chỉ trả danh sách rỗng nếu cả Qdrant và AI Service đều không có kết quả phù hợp
+        if (allowedIds != null && !allowedIds.isEmpty()) {
+            List<Long> topFallback = allowedIds.stream().limit(24).toList();
+            return productRepository.findAllById(topFallback).stream()
+                    .map(p -> ProductSummaryResponse.fromEntityWithScore(p, null))
+                    .toList();
+        }
+        return Collections.emptyList();
     }
 
     private PageResponse<ProductSummaryResponse> paginateResults(
