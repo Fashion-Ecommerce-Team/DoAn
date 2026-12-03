@@ -1,18 +1,18 @@
 package ecommerce.admin.repository;
 
-import ecommerce.admin.entity.Product;
-import ecommerce.common.constant.EntityStatus;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.stereotype.Repository;
-
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import ecommerce.admin.entity.Product;
+import ecommerce.common.constant.EntityStatus;
 
 @Repository("adminProductRepository")
 public interface ProductRepository extends JpaRepository<Product, Long> {
