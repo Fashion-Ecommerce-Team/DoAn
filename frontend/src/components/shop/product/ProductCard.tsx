@@ -22,19 +22,23 @@ export default function ProductCard({
   const [isHovered, setIsHovered] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
 
-  // Sync state with local storage on mount
+  // Sync state with local storage and auth changes
   React.useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const ids = wishlistApi.getLocalWishlistIds();
-      if (ids.includes(product.id)) {
-        setInWishlist(true);
+    const syncWishlist = () => {
+      if (typeof window !== 'undefined') {
+        const ids = wishlistApi.getLocalWishlistIds();
+        setInWishlist(ids.includes(product.id));
       }
-    }
+    };
+    syncWishlist();
+    window.addEventListener('wishlist_updated', syncWishlist);
+    return () => window.removeEventListener('wishlist_updated', syncWishlist);
   }, [product.id]);
 
   // Fallback image placeholder
   const primaryImg = product.primaryImageUrl || 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80';
-  const secondaryImg = product.secondaryImageUrl || primaryImg;
+  const secondaryImg =
+    product.secondaryImageUrl && product.secondaryImageUrl !== primaryImg ? product.secondaryImageUrl : null;
 
   // Format VND price
   const formatPrice = (price?: number | null) => {
@@ -76,8 +80,12 @@ export default function ProductCard({
         onWishlistChange?.(product.id, true);
         toast.success(`Đã thêm "${product.name}" vào mục yêu thích`);
       }
-    } catch {
-      toast.error('Có lỗi xảy ra khi cập nhật danh sách yêu thích!');
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message === 'AUTH_REQUIRED') {
+        toast.info('Vui lòng đăng nhập để lưu sản phẩm yêu thích!');
+      } else {
+        toast.error('Có lỗi xảy ra khi cập nhật danh sách yêu thích!');
+      }
     } finally {
       setIsToggling(false);
     }
@@ -93,15 +101,28 @@ export default function ProductCard({
     >
       {/* 1. PRODUCT IMAGE CONTAINER (Aspect 3:4) */}
       <div className="relative aspect-[3/4] w-full bg-neutral-100 overflow-hidden">
-        <Link href={productUrl} className="block w-full h-full">
-          {/* Primary & Secondary Image Hover Swap */}
+        <Link href={productUrl} className="relative block w-full h-full">
+          {/* Primary & Secondary Image Hover Crossfade */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={isHovered && secondaryImg ? secondaryImg : primaryImg}
+            src={primaryImg}
             alt={product.name}
-            className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+            className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-500 group-hover:scale-105 ${
+              secondaryImg && isHovered ? 'opacity-0' : 'opacity-100'
+            }`}
             loading="lazy"
           />
+          {secondaryImg && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={secondaryImg}
+              alt={`${product.name} - ảnh khác`}
+              className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-500 group-hover:scale-105 ${
+                isHovered ? 'opacity-100' : 'opacity-0'
+              }`}
+              loading="lazy"
+            />
+          )}
         </Link>
 
         {/* BADGES (Top Left) */}

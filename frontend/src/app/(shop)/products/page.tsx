@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { productApi } from '@/features/shop/services/product.api';
-import { ProductSummary, Category } from '@/features/shop/types/product.types';
+import { ProductSummary, Category, Brand } from '@/features/shop/types/product.types';
 import ProductCard from '@/components/shop/product/ProductCard';
 import { 
   SlidersHorizontal, 
@@ -53,6 +53,7 @@ function ProductsCatalogContent() {
   // URL Query Parameters
   const initialKeyword = searchParams.get('keyword') || searchParams.get('q') || '';
   const initialCategorySlug = searchParams.get('category') || '';
+  const initialBrandSlug = searchParams.get('brand') || '';
   const initialGender = searchParams.get('gender') || '';
   const initialSortBy = searchParams.get('sortBy') || 'createdAt';
   const initialSortDir = (searchParams.get('sortDir') as 'asc' | 'desc') || 'desc';
@@ -61,6 +62,8 @@ function ProductsCatalogContent() {
   // State
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [brands, setBrands] = useState<Brand[]>([]);
+  const [brandSearch, setBrandSearch] = useState('');
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -68,6 +71,7 @@ function ProductsCatalogContent() {
   // Active Filter state
   const [keyword, setKeyword] = useState(initialKeyword);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategorySlug);
+  const [selectedBrand, setSelectedBrand] = useState<string>(initialBrandSlug);
   const [selectedGender, setSelectedGender] = useState<string>(initialGender);
   const [selectedPriceRange, setSelectedPriceRange] = useState<number>(0);
   const [selectedSize, setSelectedSize] = useState<string>('');
@@ -81,9 +85,10 @@ function ProductsCatalogContent() {
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [categorySearch, setCategorySearch] = useState('');
 
-  // Load Categories on Mount
+  // Load Categories & Brands on Mount
   useEffect(() => {
     productApi.getCategories().then(setCategories).catch(() => {});
+    productApi.getBrands().then(setBrands).catch(() => {});
   }, []);
 
   // Fetch Products based on current filters
@@ -94,6 +99,7 @@ function ProductsCatalogContent() {
       const data = await productApi.getProducts({
         keyword: keyword.trim() || undefined,
         categorySlug: selectedCategory || undefined,
+        brandSlug: selectedBrand || undefined,
         gender: selectedGender || undefined,
         minPrice: activeRange.min,
         maxPrice: activeRange.max,
@@ -116,6 +122,7 @@ function ProductsCatalogContent() {
   }, [
     keyword,
     selectedCategory,
+    selectedBrand,
     selectedGender,
     selectedPriceRange,
     selectedSize,
@@ -130,18 +137,23 @@ function ProductsCatalogContent() {
 
   // Sync state when URL params change
   useEffect(() => {
-    const cat = searchParams.get('category');
-    if (cat !== null) setSelectedCategory(cat);
-    const kw = searchParams.get('keyword') || searchParams.get('q');
-    if (kw !== null) setKeyword(kw);
-    const g = searchParams.get('gender');
-    if (g !== null) setSelectedGender(g.toUpperCase());
+    const cat = searchParams.get('category') || '';
+    const br = searchParams.get('brand') || '';
+    const kw = searchParams.get('keyword') || searchParams.get('q') || '';
+    const g = searchParams.get('gender') || '';
+    setSelectedCategory(cat);
+    setSelectedBrand(br);
+    setKeyword(kw);
+    setSelectedGender(g.toUpperCase());
+    setCurrentPage(0);
   }, [searchParams]);
 
   // Reset all filters
   const handleResetFilters = () => {
     setKeyword('');
     setSelectedCategory('');
+    setSelectedBrand('');
+    setBrandSearch('');
     setSelectedGender('');
     setSelectedPriceRange(0);
     setSelectedSize('');
@@ -175,17 +187,27 @@ function ProductsCatalogContent() {
   const selectedGenderLabel =
     GENDERS.find((g) => g.value === selectedGender)?.label || selectedGender;
 
-  // Find Category Title
+  // Find Category & Brand Title
   const activeCategoryObj = categories.find((c) => c.slug === selectedCategory);
+  const activeBrandObj = brands.find((b) => b.slug === selectedBrand);
+  const filteredBrands = brandSearch.trim()
+    ? brands.filter((b) => b.name.toLowerCase().includes(brandSearch.trim().toLowerCase()))
+    : brands;
+
   const pageTitle = keyword
     ? `KẾT QUẢ TÌM KIẾM CHO "${keyword}"`
+    : activeCategoryObj && activeBrandObj
+    ? `${activeCategoryObj.name} • ${activeBrandObj.name}`.toUpperCase()
     : activeCategoryObj
     ? activeCategoryObj.name.toUpperCase()
+    : activeBrandObj
+    ? activeBrandObj.name.toUpperCase()
     : 'TẤT CẢ SẢN PHẨM';
 
   const hasActiveFilters =
     Boolean(keyword) ||
     Boolean(selectedCategory) ||
+    Boolean(selectedBrand) ||
     Boolean(selectedGender) ||
     selectedPriceRange !== 0 ||
     Boolean(selectedSize);
@@ -195,14 +217,14 @@ function ProductsCatalogContent() {
       {/* 1. Page Header & Streetwear Banner */}
       <div className="border-b border-neutral-200 bg-neutral-50/70 py-8 sm:py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-2">
-            <Link href="/" className="hover:text-black">Trang chủ</Link>
-            <span>/</span>
-            <span className="text-black font-bold">Khám phá sản phẩm</span>
+          <div className="flex items-center gap-2 text-xs font-sans font-medium tracking-wide text-neutral-500 mb-2">
+            <Link href="/" className="hover:text-black transition-colors">Trang chủ</Link>
+            <span className="text-neutral-300">/</span>
+            <span className="text-neutral-900 font-semibold">Khám phá sản phẩm</span>
             {activeCategoryObj && (
               <>
-                <span>/</span>
-                <span className="text-black">{activeCategoryObj.name}</span>
+                <span className="text-neutral-300">/</span>
+                <span className="text-neutral-900 font-semibold">{activeCategoryObj.name}</span>
               </>
             )}
           </div>
@@ -212,8 +234,8 @@ function ProductsCatalogContent() {
               <h1 className="text-2xl sm:text-4xl font-black font-sans uppercase tracking-tight text-neutral-950">
                 {pageTitle}
               </h1>
-              <p className="text-xs text-neutral-500 mt-1 font-mono uppercase tracking-widest">
-                SEEME® STREETWEAR ARCHIVE • {totalElements} SẢN PHẨM
+              <p className="text-xs text-neutral-500 mt-1.5 font-sans font-medium tracking-wide">
+                {totalElements.toLocaleString('vi-VN')} sản phẩm
               </p>
             </div>
 
@@ -384,6 +406,61 @@ function ProductsCatalogContent() {
               )}
             </div>
 
+            {/* Filter Group: Brands */}
+            <div className="space-y-3 pt-4 border-t border-neutral-200">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-900">
+                  Thương Hiệu ({brands.length})
+                </h3>
+                {selectedBrand && (
+                  <button
+                    onClick={() => { setSelectedBrand(''); setCurrentPage(0); }}
+                    className="text-[10px] font-semibold text-neutral-500 hover:text-black cursor-pointer"
+                  >
+                    Bỏ chọn
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                <input
+                  type="text"
+                  value={brandSearch}
+                  onChange={(e) => setBrandSearch(e.target.value)}
+                  placeholder="Tìm thương hiệu (Nike, Puma...)"
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-neutral-200 rounded-xs bg-neutral-50 focus:bg-white focus:border-black focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
+                <button
+                  onClick={() => { setSelectedBrand(''); setCurrentPage(0); }}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer text-left ${
+                    selectedBrand === '' ? 'bg-black text-white font-bold' : 'text-neutral-700 hover:bg-neutral-100'
+                  }`}
+                >
+                  <span>Tất cả thương hiệu</span>
+                </button>
+                {filteredBrands.map((b) => {
+                  const isSelected = selectedBrand === b.slug;
+                  return (
+                    <button
+                      key={b.id}
+                      onClick={() => { setSelectedBrand(b.slug || ''); setCurrentPage(0); }}
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer text-left ${
+                        isSelected ? 'bg-black text-white font-bold' : 'text-neutral-700 hover:bg-neutral-100'
+                      }`}
+                    >
+                      <span className="truncate">{b.name}</span>
+                      {isSelected && <Check size={12} className="shrink-0" />}
+                    </button>
+                  );
+                })}
+                {filteredBrands.length === 0 && (
+                  <p className="text-[11px] text-neutral-400 px-2 py-2">Không tìm thấy thương hiệu phù hợp</p>
+                )}
+              </div>
+            </div>
+
             {/* Filter Group: Gender */}
             <div className="space-y-3 pt-4 border-t border-neutral-200">
               <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-900">
@@ -477,6 +554,12 @@ function ProductsCatalogContent() {
                     <button onClick={() => setSelectedCategory('')} className="hover:text-red-500"><X size={12} /></button>
                   </span>
                 )}
+                {selectedBrand && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-neutral-100 text-xs font-bold uppercase tracking-wider text-neutral-900 rounded-full">
+                    Thương hiệu: {activeBrandObj?.name || selectedBrand}
+                    <button onClick={() => setSelectedBrand('')} className="hover:text-red-500"><X size={12} /></button>
+                  </span>
+                )}
                 {selectedGender && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-neutral-100 text-xs font-bold uppercase tracking-wider text-neutral-900 rounded-full">
                     Giới tính: {selectedGenderLabel}
@@ -544,7 +627,7 @@ function ProductsCatalogContent() {
                 {/* Pagination Controls */}
                 {totalPages > 1 && (
                   <div className="mt-12 pt-6 border-t border-neutral-200 flex items-center justify-between">
-                    <p className="text-xs text-neutral-500 font-mono">
+                    <p className="text-xs text-neutral-500 font-sans font-medium">
                       Trang {currentPage + 1} / {totalPages} ({totalElements} sản phẩm)
                     </p>
                     <div className="flex items-center gap-1.5">
@@ -687,6 +770,37 @@ function ProductsCatalogContent() {
                       }`}
                     >
                       {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Brands (Mobile) */}
+              <div className="border-t border-neutral-100 pt-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-900 mb-2">
+                  Thương hiệu ({brands.length})
+                </h4>
+                <input
+                  type="text"
+                  value={brandSearch}
+                  onChange={(e) => setBrandSearch(e.target.value)}
+                  placeholder="Tìm thương hiệu..."
+                  className="w-full px-2.5 py-1.5 mb-2 text-xs border border-neutral-200 rounded-xs bg-neutral-50 focus:bg-white focus:border-black focus:outline-none"
+                />
+                <div className="space-y-1 max-h-48 overflow-y-auto">
+                  <button
+                    onClick={() => { setSelectedBrand(''); setCurrentPage(0); }}
+                    className={`w-full text-left py-2 px-2.5 text-xs font-medium rounded-xs ${selectedBrand === '' ? 'bg-black text-white font-bold' : 'text-neutral-700'}`}
+                  >
+                    Tất cả thương hiệu
+                  </button>
+                  {filteredBrands.map((b) => (
+                    <button
+                      key={b.id}
+                      onClick={() => { setSelectedBrand(b.slug || ''); setCurrentPage(0); }}
+                      className={`w-full text-left py-2 px-2.5 text-xs font-medium rounded-xs ${selectedBrand === b.slug ? 'bg-black text-white font-bold' : 'text-neutral-700'}`}
+                    >
+                      {b.name}
                     </button>
                   ))}
                 </div>

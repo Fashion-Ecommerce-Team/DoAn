@@ -190,10 +190,10 @@ export const MOCK_SEEME_PRODUCTS: ProductSummary[] = [
 ];
 
 export const MOCK_CATEGORIES: Category[] = [
-  { id: 1, name: 'ÁO THUN (TEES)', slug: 'ao-thun' },
-  { id: 2, name: 'HOODIE & JACKET', slug: 'hoodie-jacket' },
-  { id: 3, name: 'QUẦN STREETWEAR', slug: 'quan-dai' },
-  { id: 4, name: 'PHỤ KIỆN & TÚI', slug: 'phu-kien' },
+  { id: 1, name: 'Áo Thun & Polo', slug: 'ao-thun-polo' },
+  { id: 4, name: 'Áo Khoác & Hoodie', slug: 'ao-khoac-hoodie' },
+  { id: 3, name: 'Quần Jeans & Kaki', slug: 'quan-jeans-kaki' },
+  { id: 6, name: 'Phụ Kiện Thời Trang', slug: 'phu-kien-thoi-trang' },
 ];
 
 export const productApi = {
@@ -203,7 +203,7 @@ export const productApi = {
       const response = await apiClient.get<ApiResponse<PageResponse<ProductSummary>>>('/products', {
         params,
       });
-      if (response.data?.data && response.data.data.content?.length > 0) {
+      if (response.data?.data) {
         return response.data.data;
       }
     } catch (error) {
