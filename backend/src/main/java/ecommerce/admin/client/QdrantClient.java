@@ -146,6 +146,44 @@ public class QdrantClient {
         ensureCollection(customCollection, size);
     }
 
+    /** Tìm kiếm ngữ nghĩa theo vector trên Qdrant, trả về product_id -> điểm tương đồng cao nhất */
+    @SuppressWarnings("unchecked")
+    public Map<Long, Double> searchProducts(List<Double> vector, int limit, double scoreThreshold) {
+        Map<Long, Double> scores = new java.util.LinkedHashMap<>();
+        try {
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("vector", vector);
+            body.put("limit", limit);
+            body.put("with_payload", List.of("product_id"));
+            if (scoreThreshold > 0) {
+                body.put("score_threshold", scoreThreshold);
+            }
+
+            Map<String, Object> res = rest.post()
+                    .uri("/collections/{c}/points/search", collection)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(Map.class);
+
+            if (res == null || !(res.get("result") instanceof List<?> points)) {
+                return scores;
+            }
+            for (Object item : points) {
+                if (!(item instanceof Map<?, ?> point)) continue;
+                Object payloadObj = point.get("payload");
+                Object scoreObj = point.get("score");
+                if (payloadObj instanceof Map<?, ?> payload && payload.get("product_id") instanceof Number pidNum && scoreObj instanceof Number scNum) {
+                    Long pid = pidNum.longValue();
+                    double sc = scNum.doubleValue();
+                    scores.merge(pid, sc, Math::max);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return scores;
+    }
+
     /** Lay thong tin ve collection mac dinh */
     @SuppressWarnings("unchecked")
     public Map<String, Object> info() {
