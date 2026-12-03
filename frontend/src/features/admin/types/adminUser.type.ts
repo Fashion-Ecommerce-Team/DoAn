@@ -6,6 +6,7 @@ export interface UserResponse {
   avatarUrl: string;
   status: string; // ACTIVE, INACTIVE, DELETED
   roleId: number;
+  roleName?: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -20,4 +21,21 @@ export interface UserAddressResponse {
   ward: string;
   streetAddress: string;
   isDefault: boolean;
+}
+
+export interface UserCreateRequest {
+  email: string;
+  password: string;
+  fullName: string;
+  phone?: string;
+  roleId: number;
+  status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface UserUpdateRequest {
+  email: string;
+  fullName: string;
+  phone?: string;
+  roleId?: number;
+  status?: 'ACTIVE' | 'INACTIVE';
 }

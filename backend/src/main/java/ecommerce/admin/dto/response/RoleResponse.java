@@ -13,6 +13,7 @@ public class RoleResponse {
     private String name;
     private String description;
     private String status;
+    private Long userCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

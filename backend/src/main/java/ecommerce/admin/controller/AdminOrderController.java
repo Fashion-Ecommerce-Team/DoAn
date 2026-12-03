@@ -1,5 +1,9 @@
 package ecommerce.admin.controller;
 
+import jakarta.validation.Valid;
+import ecommerce.admin.dto.request.OrderStatusRequest;
+import ecommerce.admin.dto.request.CancelOrderRequest;
+
 import ecommerce.admin.dto.response.OrderResponse;
 import ecommerce.admin.dto.response.OrderStatusHistoryResponse;
 import ecommerce.admin.service.OrderService;
@@ -38,18 +42,15 @@ public class AdminOrderController {
         return ApiResponse.success("Lấy lịch sử trạng thái đơn hàng thành công", service.getHistory(id));
     }
 
-    @PutMapping("/{id}/status")
-    public ApiResponse<Void> updateStatus(@PathVariable Long id, @RequestBody Map<String, String> payload) {
-        String status = payload.get("status");
-        String note = payload.get("note") != null ? payload.get("note") : payload.get("reason");
-        service.updateStatus(id, status, note);
+    @PatchMapping("/{id}/status")
+    public ApiResponse<Void> updateStatus(@PathVariable Long id, @Valid @RequestBody OrderStatusRequest request) {
+        service.updateStatus(id, request.getStatus(), request.resolveNote());
         return ApiResponse.success("Cập nhật trạng thái đơn hàng thành công", null);
     }
 
-    @PutMapping("/{id}/cancel")
-    public ApiResponse<Void> cancel(@PathVariable Long id, @RequestBody(required = false) Map<String, String> payload) {
-        String reason = payload != null ? payload.get("reason") : null;
-        service.cancel(id, reason);
+    @PatchMapping("/{id}/cancel")
+    public ApiResponse<Void> cancel(@PathVariable Long id, @Valid @RequestBody(required = false) CancelOrderRequest request) {
+        service.cancel(id, request != null ? request.getReason() : null);
         return ApiResponse.success("Hủy đơn hàng thành công", null);
     }
 }

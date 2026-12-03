@@ -1,5 +1,9 @@
 package ecommerce.admin.controller;
 
+import jakarta.validation.Valid;
+import ecommerce.admin.dto.request.StatusRequest;
+import ecommerce.admin.dto.request.UserRoleRequest;
+
 import ecommerce.admin.dto.response.ReviewResponse;
 import ecommerce.admin.service.ReviewService;
 import ecommerce.common.response.ApiResponse;
@@ -32,9 +36,9 @@ public class AdminReviewController {
         return ApiResponse.success("Lấy thông tin chi tiết đánh giá thành công", service.getById(id));
     }
 
-    @PutMapping("/{id}/status")
-    public ApiResponse<Void> updateStatus(@PathVariable Long id, @RequestBody Map<String, String> payload) {
-        service.updateStatus(id, payload.get("status"));
+    @PatchMapping("/{id}/status")
+    public ApiResponse<Void> updateStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest payload) {
+        service.updateStatus(id, payload.getStatus());
         return ApiResponse.success("Cập nhật trạng thái đánh giá thành công", null);
     }
 

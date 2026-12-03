@@ -13,7 +13,9 @@ import {
   RefreshCw, 
   Search,
   Filter,
-  Check
+  Check,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 const PRICE_RANGES = [
@@ -28,8 +30,12 @@ const GENDERS = [
   { label: 'TẤT CẢ', value: '' },
   { label: 'NAM', value: 'MEN' },
   { label: 'NỮ', value: 'WOMEN' },
+  { label: 'BÉ TRAI', value: 'BOYS' },
+  { label: 'BÉ GÁI', value: 'GIRLS' },
   { label: 'UNISEX', value: 'UNISEX' },
 ];
+
+const DEFAULT_VISIBLE_CATEGORIES = 6;
 
 const SIZES = ['S', 'M', 'L', 'XL', 'FREESIZE'];
 
@@ -69,8 +75,11 @@ function ProductsCatalogContent() {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(initialSortDir);
   const [currentPage, setCurrentPage] = useState(initialPage);
 
-  // Mobile Filter Drawer
+  // Mobile Filter Drawer & Collapsible Categories
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [categorySectionOpen, setCategorySectionOpen] = useState(true);
+  const [showAllCategories, setShowAllCategories] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
 
   // Load Categories on Mount
   useEffect(() => {
@@ -125,6 +134,8 @@ function ProductsCatalogContent() {
     if (cat !== null) setSelectedCategory(cat);
     const kw = searchParams.get('keyword') || searchParams.get('q');
     if (kw !== null) setKeyword(kw);
+    const g = searchParams.get('gender');
+    if (g !== null) setSelectedGender(g.toUpperCase());
   }, [searchParams]);
 
   // Reset all filters
@@ -134,11 +145,35 @@ function ProductsCatalogContent() {
     setSelectedGender('');
     setSelectedPriceRange(0);
     setSelectedSize('');
+    setCategorySearch('');
     setSortBy('createdAt');
     setSortDir('desc');
     setCurrentPage(0);
     router.push('/products');
   };
+
+  // Filtered & collapsible category list
+  const normalizedCategoryQuery = categorySearch.trim().toLowerCase();
+  const filteredCategories = normalizedCategoryQuery
+    ? categories.filter((c) => c.name.toLowerCase().includes(normalizedCategoryQuery))
+    : categories;
+
+  const visibleCategories =
+    showAllCategories || normalizedCategoryQuery
+      ? filteredCategories
+      : (() => {
+          const base = filteredCategories.slice(0, DEFAULT_VISIBLE_CATEGORIES);
+          if (selectedCategory && !base.some((c) => c.slug === selectedCategory)) {
+            const activeItem = filteredCategories.find((c) => c.slug === selectedCategory);
+            if (activeItem) return [...base, activeItem];
+          }
+          return base;
+        })();
+
+  const hiddenCategoryCount = Math.max(0, filteredCategories.length - visibleCategories.length);
+
+  const selectedGenderLabel =
+    GENDERS.find((g) => g.value === selectedGender)?.label || selectedGender;
 
   // Find Category Title
   const activeCategoryObj = categories.find((c) => c.slug === selectedCategory);
@@ -242,36 +277,111 @@ function ProductsCatalogContent() {
               )}
             </div>
 
-            {/* Filter Group: Categories */}
+            {/* Filter Group: Categories (Collapsible) */}
             <div className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-900">
-                Danh Mục Sản Phẩm
-              </h3>
-              <div className="space-y-1.5">
-                <button
-                  onClick={() => { setSelectedCategory(''); setCurrentPage(0); }}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer text-left ${
-                    selectedCategory === '' ? 'bg-black text-white font-bold' : 'text-neutral-700 hover:bg-neutral-100'
-                  }`}
-                >
-                  <span>Tất cả sản phẩm</span>
-                </button>
-                {categories.map((cat) => {
-                  const isSelected = selectedCategory === cat.slug;
-                  return (
+              <button
+                type="button"
+                onClick={() => setCategorySectionOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-wider text-neutral-900 cursor-pointer group"
+                aria-expanded={categorySectionOpen}
+              >
+                <span className="flex items-center gap-1.5">
+                  Danh Mục Sản Phẩm
+                  {categories.length > 0 && (
+                    <span className="text-[10px] font-mono font-semibold text-neutral-400">
+                      ({categories.length})
+                    </span>
+                  )}
+                </span>
+                {categorySectionOpen ? (
+                  <ChevronUp size={15} className="text-neutral-500 group-hover:text-black transition-colors" />
+                ) : (
+                  <ChevronDown size={15} className="text-neutral-500 group-hover:text-black transition-colors" />
+                )}
+              </button>
+
+              {categorySectionOpen && (
+                <div className="space-y-2">
+                  {categories.length > DEFAULT_VISIBLE_CATEGORIES && (
+                    <div className="relative">
+                      <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                      <input
+                        type="text"
+                        value={categorySearch}
+                        onChange={(e) => setCategorySearch(e.target.value)}
+                        placeholder="Tìm danh mục..."
+                        className="w-full pl-8 pr-7 py-1.5 text-xs bg-neutral-50 border border-neutral-200 rounded-xs focus:outline-none focus:border-black focus:bg-white transition-colors"
+                      />
+                      {categorySearch && (
+                        <button
+                          type="button"
+                          onClick={() => setCategorySearch('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black cursor-pointer"
+                          aria-label="Xóa tìm kiếm danh mục"
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className={`space-y-1 ${showAllCategories && filteredCategories.length > 10 ? 'max-h-72 overflow-y-auto pr-1' : ''}`}>
+                    {!normalizedCategoryQuery && (
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedCategory(''); setCurrentPage(0); }}
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer text-left ${
+                          selectedCategory === '' ? 'bg-black text-white font-bold' : 'text-neutral-700 hover:bg-neutral-100'
+                        }`}
+                      >
+                        <span>Tất cả sản phẩm</span>
+                        {selectedCategory === '' && <Check size={12} />}
+                      </button>
+                    )}
+
+                    {visibleCategories.length === 0 ? (
+                      <p className="text-xs text-neutral-400 px-2.5 py-2 italic">
+                        Không tìm thấy danh mục phù hợp
+                      </p>
+                    ) : (
+                      visibleCategories.map((cat) => {
+                        const isSelected = selectedCategory === cat.slug;
+                        return (
+                          <button
+                            type="button"
+                            key={cat.id}
+                            onClick={() => { setSelectedCategory(cat.slug || ''); setCurrentPage(0); }}
+                            className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer text-left ${
+                              isSelected ? 'bg-black text-white font-bold' : 'text-neutral-700 hover:bg-neutral-100'
+                            }`}
+                          >
+                            <span className="truncate pr-2">{cat.name}</span>
+                            {isSelected && <Check size={12} className="shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {!normalizedCategoryQuery && filteredCategories.length > DEFAULT_VISIBLE_CATEGORIES && (
                     <button
-                      key={cat.id}
-                      onClick={() => { setSelectedCategory(cat.slug || ''); setCurrentPage(0); }}
-                      className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer text-left ${
-                        isSelected ? 'bg-black text-white font-bold' : 'text-neutral-700 hover:bg-neutral-100'
-                      }`}
+                      type="button"
+                      onClick={() => setShowAllCategories((prev) => !prev)}
+                      className="w-full flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-600 hover:text-black border border-dashed border-neutral-300 hover:border-black rounded-xs transition-colors cursor-pointer"
                     >
-                      <span>{cat.name}</span>
-                      {isSelected && <Check size={12} />}
+                      {showAllCategories ? (
+                        <>
+                          <ChevronUp size={13} /> Thu gọn danh mục
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown size={13} /> Xem thêm (+{hiddenCategoryCount} danh mục)
+                        </>
+                      )}
                     </button>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Filter Group: Gender */}
@@ -333,7 +443,7 @@ function ProductsCatalogContent() {
                       setSelectedSize(selectedSize === sz ? '' : sz);
                       setCurrentPage(0);
                     }}
-                    className={`w-10 h-9 flex items-center justify-center text-xs font-bold border rounded-xs transition-colors cursor-pointer ${
+                    className={`min-w-10 px-2.5 h-9 flex items-center justify-center text-xs font-bold border rounded-xs transition-colors cursor-pointer ${
                       selectedSize === sz
                         ? 'bg-black text-white border-black'
                         : 'border-neutral-200 text-neutral-800 hover:border-black'
@@ -369,7 +479,7 @@ function ProductsCatalogContent() {
                 )}
                 {selectedGender && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-neutral-100 text-xs font-bold uppercase tracking-wider text-neutral-900 rounded-full">
-                    Giới tính: {selectedGender}
+                    Giới tính: {selectedGenderLabel}
                     <button onClick={() => setSelectedGender('')} className="hover:text-red-500"><X size={12} /></button>
                   </span>
                 )}
@@ -494,23 +604,89 @@ function ProductsCatalogContent() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-6">
-              {/* Categories */}
+              {/* Categories (Collapsible) */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-900 mb-2">Danh mục</h4>
-                <div className="space-y-1">
-                  <button
-                    onClick={() => { setSelectedCategory(''); setCurrentPage(0); }}
-                    className={`w-full text-left py-2 px-2.5 text-xs font-medium rounded-xs ${selectedCategory === '' ? 'bg-black text-white font-bold' : 'text-neutral-700'}`}
-                  >
-                    Tất cả sản phẩm
-                  </button>
-                  {categories.map((c) => (
+                <button
+                  type="button"
+                  onClick={() => setCategorySectionOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-wider text-neutral-900 mb-2 cursor-pointer"
+                >
+                  <span>Danh mục ({categories.length})</span>
+                  {categorySectionOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                </button>
+                {categorySectionOpen && (
+                  <div className="space-y-1.5">
+                    {categories.length > DEFAULT_VISIBLE_CATEGORIES && (
+                      <div className="relative mb-2">
+                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                        <input
+                          type="text"
+                          value={categorySearch}
+                          onChange={(e) => setCategorySearch(e.target.value)}
+                          placeholder="Tìm danh mục..."
+                          className="w-full pl-8 pr-7 py-1.5 text-xs bg-neutral-50 border border-neutral-200 rounded-xs focus:outline-none focus:border-black"
+                        />
+                      </div>
+                    )}
+                    {!normalizedCategoryQuery && (
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedCategory(''); setCurrentPage(0); }}
+                        className={`w-full text-left py-2 px-2.5 text-xs font-medium rounded-xs ${selectedCategory === '' ? 'bg-black text-white font-bold' : 'text-neutral-700'}`}
+                      >
+                        Tất cả sản phẩm
+                      </button>
+                    )}
+                    {visibleCategories.map((c) => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        onClick={() => { setSelectedCategory(c.slug || ''); setCurrentPage(0); }}
+                        className={`w-full text-left py-2 px-2.5 text-xs font-medium rounded-xs flex items-center justify-between ${selectedCategory === c.slug ? 'bg-black text-white font-bold' : 'text-neutral-700'}`}
+                      >
+                        <span className="truncate pr-2">{c.name}</span>
+                        {selectedCategory === c.slug && <Check size={12} className="shrink-0" />}
+                      </button>
+                    ))}
+                    {!normalizedCategoryQuery && filteredCategories.length > DEFAULT_VISIBLE_CATEGORIES && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllCategories((prev) => !prev)}
+                        className="w-full mt-1 flex items-center justify-center gap-1 py-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-600 border border-dashed border-neutral-300 rounded-xs"
+                      >
+                        {showAllCategories ? (
+                          <>
+                            <ChevronUp size={13} /> Thu gọn
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown size={13} /> Xem thêm (+{hiddenCategoryCount})
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Gender (5 options + Tất cả) */}
+              <div className="border-t border-neutral-100 pt-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-900 mb-2">
+                  Giới Tính / Phân Loại
+                </h4>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {GENDERS.map((g) => (
                     <button
-                      key={c.id}
-                      onClick={() => { setSelectedCategory(c.slug || ''); setCurrentPage(0); }}
-                      className={`w-full text-left py-2 px-2.5 text-xs font-medium rounded-xs ${selectedCategory === c.slug ? 'bg-black text-white font-bold' : 'text-neutral-700'}`}
+                      type="button"
+                      key={g.value}
+                      onClick={() => { setSelectedGender(g.value); setCurrentPage(0); }}
+                      className={`px-3 py-2 text-[11px] font-bold uppercase tracking-wider border rounded-xs transition-colors text-center ${
+                        selectedGender === g.value
+                          ? 'bg-black text-white border-black'
+                          : 'border-neutral-200 text-neutral-700'
+                      }`}
                     >
-                      {c.name}
+                      {g.label}
                     </button>
                   ))}
                 </div>
@@ -531,6 +707,30 @@ function ProductsCatalogContent() {
                       />
                       <span>{r.label}</span>
                     </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sizes */}
+              <div className="border-t border-neutral-100 pt-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-900 mb-2">Kích thước (Size)</h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {SIZES.map((sz) => (
+                    <button
+                      type="button"
+                      key={sz}
+                      onClick={() => {
+                        setSelectedSize(selectedSize === sz ? '' : sz);
+                        setCurrentPage(0);
+                      }}
+                      className={`px-3 h-9 flex items-center justify-center text-xs font-bold border rounded-xs ${
+                        selectedSize === sz
+                          ? 'bg-black text-white border-black'
+                          : 'border-neutral-200 text-neutral-800'
+                      }`}
+                    >
+                      {sz}
+                    </button>
                   ))}
                 </div>
               </div>

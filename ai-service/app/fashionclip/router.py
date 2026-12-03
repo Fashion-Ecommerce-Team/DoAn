@@ -11,6 +11,7 @@ from app.fashionclip.schemas import (
     SearchResponse
 )
 from app.fashionclip.model import FashionClipModel, get_fashion_clip_model
+from app.core.config import settings
 from app.core.logging import logger
 
 router = APIRouter()
@@ -129,7 +130,7 @@ async def search_hybrid(
     file: Optional[UploadFile] = File(None),
     imageUrl: Optional[str] = Form(None),
     keyword: Optional[str] = Form(None),
-    imageWeight: float = Form(0.6),
+    imageWeight: float = Form(settings.HYBRID_IMAGE_WEIGHT),
     candidateIds: Optional[str] = Form(None),
     topK: int = Form(20),
     model: FashionClipModel = Depends(get_fashion_clip_model)

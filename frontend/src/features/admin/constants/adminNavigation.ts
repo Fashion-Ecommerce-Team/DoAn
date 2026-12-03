@@ -7,7 +7,10 @@ import {
   Tag,
   TicketPercent,
   Users,
+  ShieldCheck,
   Star,
+  Sparkles,
+  BookOpen,
   LucideIcon
 } from 'lucide-react';
 
@@ -55,7 +58,15 @@ export const ADMIN_NAVIGATION: AdminNavGroup[] = [
   {
     groupTitle: 'HỆ THỐNG & NGƯỜI DÙNG',
     items: [
-      { name: 'Khách hàng', href: '/admin/users', icon: Users },
+      { name: 'Người dùng', href: '/admin/users', icon: Users },
+      { name: 'Vai trò & Phân quyền', href: '/admin/roles', icon: ShieldCheck },
+    ],
+  },
+  {
+    groupTitle: 'TRÍ TUỆ NHÂN TẠO (AI)',
+    items: [
+      { name: 'Quản lý FashionCLIP', href: '/admin/fashion-clip', icon: Sparkles },
+      { name: 'Tài liệu Chính sách (RAG)', href: '/admin/policies', icon: BookOpen },
     ],
   },
 ];

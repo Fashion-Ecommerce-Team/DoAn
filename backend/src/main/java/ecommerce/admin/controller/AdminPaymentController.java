@@ -1,5 +1,9 @@
 package ecommerce.admin.controller;
 
+import jakarta.validation.Valid;
+import ecommerce.admin.dto.request.StatusRequest;
+import ecommerce.admin.dto.request.UserRoleRequest;
+
 import ecommerce.admin.dto.response.PaymentResponse;
 import ecommerce.admin.service.PaymentService;
 import ecommerce.common.response.ApiResponse;
@@ -34,8 +38,8 @@ public class AdminPaymentController {
 
     @PatchMapping("/{id}/status")
     public ApiResponse<PaymentResponse> updateStatus(@PathVariable Long id,
-            @RequestBody Map<String, String> payload) {
+            @Valid @RequestBody StatusRequest payload) {
         return ApiResponse.success("Cập nhật trạng thái thanh toán thành công",
-                service.updateStatus(id, payload.get("status")));
+                service.updateStatus(id, payload.getStatus()));
     }
 }

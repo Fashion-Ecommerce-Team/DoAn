@@ -33,7 +33,7 @@ export default function MultimodalSearchModal({ isOpen, onClose }: MultimodalSea
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [hybridKeyword, setHybridKeyword] = useState('');
-  const [imageWeight] = useState(0.6);
+  const [imageWeight] = useState(0.7);
   const [isImageSearchActive, setIsImageSearchActive] = useState(false);
   
   // Loading & Results
