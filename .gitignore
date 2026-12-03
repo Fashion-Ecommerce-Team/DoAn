@@ -78,3 +78,6 @@ ai-service/tunning/data/val_dataset.json
 # Local startup scripts
 start-all.bat
 stop-all.bat
+
+# Google OAuth secret downloads
+client_secret_*.json

@@ -12,13 +12,20 @@ import {
   LogOut,
   MapPin,
   ShieldCheck,
-  ShoppingBag
+  ShoppingBag,
+  Bell,
+  CheckCheck
 } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '@/store';
 import { logout, isAdminRole } from '@/features/auth/authSlice';
 import { toast } from 'sonner';
 import { wishlistApi } from '@/features/shop/services/wishlist.api';
+import {
+  notificationApi,
+  NotificationItem,
+  getNotificationTypeMeta,
+} from '@/features/shop/services/notification.api';
 import cartApi from '@/features/cart/cartApi';
 
 interface ShopNavbarProps {
@@ -36,8 +43,12 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [liveWishlistCount, setLiveWishlistCount] = useState(wishlistCount);
   const [liveCartCount, setLiveCartCount] = useState(0);
+  const [liveUnreadNotifCount, setLiveUnreadNotifCount] = useState(0);
+  const [recentNotifications, setRecentNotifications] = useState<NotificationItem[]>([]);
+  const [notifLoading, setNotifLoading] = useState(false);
 
   // Sync real-time wishlist count theo trạng thái đăng nhập
   useEffect(() => {
@@ -81,6 +92,80 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
     return () => window.removeEventListener('cart_updated', fetchCartCount);
   }, [isAuthenticated, pathname]);
 
+  // Sync unread notifications count
+  useEffect(() => {
+    const fetchUnreadNotifs = () => {
+      if (typeof window === 'undefined') return;
+      const token = localStorage.getItem('token');
+      if (!isAuthenticated || !token) {
+        setLiveUnreadNotifCount(0);
+        setRecentNotifications([]);
+        return;
+      }
+      notificationApi
+        .getUnreadCount()
+        .then((count) => setLiveUnreadNotifCount(count))
+        .catch(() => {});
+    };
+
+    fetchUnreadNotifs();
+    const interval = setInterval(fetchUnreadNotifs, 60000);
+    window.addEventListener('notifications_updated', fetchUnreadNotifs);
+    window.addEventListener('focus', fetchUnreadNotifs);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('notifications_updated', fetchUnreadNotifs);
+      window.removeEventListener('focus', fetchUnreadNotifs);
+    };
+  }, [isAuthenticated, pathname]);
+
+  const loadRecentNotifications = async () => {
+    if (!isAuthenticated) return;
+    setNotifLoading(true);
+    try {
+      const data = await notificationApi.getMyNotifications(0, 6);
+      setRecentNotifications(data.content || []);
+    } catch {
+      // ignore
+    } finally {
+      setNotifLoading(false);
+    }
+  };
+
+  const handleToggleNotifDropdown = () => {
+    const next = !notifDropdownOpen;
+    setNotifDropdownOpen(next);
+    if (next) {
+      setUserDropdownOpen(false);
+      loadRecentNotifications();
+    }
+  };
+
+  const handleNotifClick = async (item: NotificationItem) => {
+    if (!item.isRead) {
+      try {
+        await notificationApi.markAsRead(item.id);
+        setRecentNotifications((prev) =>
+          prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n))
+        );
+        setLiveUnreadNotifCount((prev) => Math.max(0, prev - 1));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleMarkAllNotifsRead = async () => {
+    try {
+      await notificationApi.markAllAsRead();
+      setRecentNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setLiveUnreadNotifCount(0);
+      toast.success('Đã đánh dấu tất cả thông báo là đã đọc');
+    } catch {
+      toast.error('Không thể cập nhật thông báo');
+    }
+  };
+
   // Scroll effect
   useEffect(() => {
     const handleScroll = () => {
@@ -94,6 +179,7 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
   useEffect(() => {
     setMobileMenuOpen(false);
     setUserDropdownOpen(false);
+    setNotifDropdownOpen(false);
   }, [pathname]);
 
   const handleLogout = () => {
@@ -199,13 +285,33 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
 
                 {/* User / Account Button */}
                 <button
-                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                  onClick={() => {
+                    setNotifDropdownOpen(false);
+                    setUserDropdownOpen(!userDropdownOpen);
+                  }}
                   className="text-neutral-800 hover:text-black transition-colors"
                   title="Tài khoản cá nhân"
                   aria-label="Account"
                 >
                   <User size={16} className="stroke-[2.2]" />
                 </button>
+
+                {/* Notifications Bell Button */}
+                {isAuthenticated && (
+                  <button
+                    onClick={handleToggleNotifDropdown}
+                    className="relative text-neutral-800 hover:text-black transition-colors flex items-center justify-center cursor-pointer"
+                    title="Thông báo từ trang web"
+                    aria-label="Notifications"
+                  >
+                    <Bell size={16} className="stroke-[2.2]" />
+                    {liveUnreadNotifCount > 0 && (
+                      <span className="absolute -top-1.5 -right-2 min-w-[15px] h-[15px] px-1 bg-rose-600 text-white rounded-full text-[9px] font-bold flex items-center justify-center">
+                        {liveUnreadNotifCount > 99 ? '99+' : liveUnreadNotifCount}
+                      </span>
+                    )}
+                  </button>
+                )}
 
                 {/* Wishlist Link with Circular Badge Count */}
                 <Link
@@ -235,6 +341,106 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
                   )}
                 </Link>
               </div>
+
+              {/* Notifications Dropdown Menu */}
+              {notifDropdownOpen && isAuthenticated && (
+                <div
+                  className="absolute right-0 mt-2.5 w-80 sm:w-96 bg-white rounded-sm shadow-xl border border-neutral-200 z-50 animate-in fade-in slide-in-from-top-2 duration-150 overflow-hidden"
+                  onMouseLeave={() => setNotifDropdownOpen(false)}
+                >
+                  <div className="px-4 py-3 border-b border-neutral-100 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-neutral-900">
+                        Thông Báo
+                      </span>
+                      {liveUnreadNotifCount > 0 && (
+                        <span className="text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded-full">
+                          {liveUnreadNotifCount} mới
+                        </span>
+                      )}
+                    </div>
+                    {liveUnreadNotifCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllNotifsRead}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-500 hover:text-black transition-colors cursor-pointer"
+                      >
+                        <CheckCheck size={13} /> Đọc tất cả
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-neutral-100">
+                    {notifLoading ? (
+                      <div className="p-6 text-center text-xs text-neutral-400">
+                        Đang tải thông báo...
+                      </div>
+                    ) : recentNotifications.length === 0 ? (
+                      <div className="p-8 text-center">
+                        <Bell size={24} className="mx-auto text-neutral-300 mb-2" />
+                        <p className="text-xs font-medium text-neutral-600">
+                          Chưa có thông báo mới nào
+                        </p>
+                      </div>
+                    ) : (
+                      recentNotifications.map((item) => {
+                        const meta = getNotificationTypeMeta(item.type);
+                        return (
+                          <div
+                            key={item.id}
+                            onClick={() => handleNotifClick(item)}
+                            className={`px-4 py-3 cursor-pointer transition-colors ${
+                              item.isRead
+                                ? 'bg-white hover:bg-neutral-50'
+                                : 'bg-neutral-50 hover:bg-neutral-100/80'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <span
+                                className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                                  item.isRead ? 'bg-neutral-200' : 'bg-black'
+                                }`}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 mb-0.5">
+                                  <span
+                                    className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.2 border ${meta.badgeClass}`}
+                                  >
+                                    {meta.label}
+                                  </span>
+                                  <span className="text-[10px] text-neutral-400 truncate">
+                                    {item.createdAt}
+                                  </span>
+                                </div>
+                                <p
+                                  className={`text-xs line-clamp-1 ${
+                                    item.isRead
+                                      ? 'font-medium text-neutral-700'
+                                      : 'font-bold text-neutral-950'
+                                  }`}
+                                >
+                                  {item.title}
+                                </p>
+                                <p className="text-[11px] text-neutral-500 line-clamp-2 mt-0.5 leading-snug">
+                                  {item.message}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <Link
+                    href="/notifications"
+                    onClick={() => setNotifDropdownOpen(false)}
+                    className="block py-2.5 text-center text-xs font-bold uppercase tracking-wider text-neutral-800 bg-neutral-50 hover:bg-neutral-100 border-t border-neutral-100 transition-colors"
+                  >
+                    Xem tất cả thông báo
+                  </Link>
+                </div>
+              )}
 
               {/* User Account Dropdown Menu */}
               {userDropdownOpen && (
@@ -287,6 +493,20 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
                         className="flex items-center px-4 py-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 transition-colors"
                       >
                         <MapPin size={14} className="mr-2 text-neutral-500" /> Sổ địa chỉ nhận hàng
+                      </Link>
+
+                      <Link
+                        href="/notifications"
+                        className="flex items-center justify-between px-4 py-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 transition-colors"
+                      >
+                        <span className="flex items-center">
+                          <Bell size={14} className="mr-2 text-neutral-500" /> Thông báo của tôi
+                        </span>
+                        {liveUnreadNotifCount > 0 && (
+                          <span className="bg-rose-600 text-white px-1.5 py-0.5 rounded-full text-[10px] font-bold">
+                            {liveUnreadNotifCount}
+                          </span>
+                        )}
                       </Link>
 
                       <Link
@@ -391,6 +611,22 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
                     className="flex items-center gap-2 py-2.5 px-3 rounded-xs bg-indigo-50 text-xs font-bold uppercase tracking-wider text-indigo-700"
                   >
                     <ShieldCheck size={15} /> Trang quản trị (Admin)
+                  </Link>
+                )}
+
+                {isAuthenticated && (
+                  <Link
+                    href="/notifications"
+                    className="flex items-center justify-between py-2 text-xs font-bold uppercase tracking-wider text-neutral-800"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Bell size={15} /> Thông báo
+                    </span>
+                    {liveUnreadNotifCount > 0 && (
+                      <span className="bg-rose-600 text-white px-2 py-0.5 rounded-full text-[10px]">
+                        {liveUnreadNotifCount}
+                      </span>
+                    )}
                   </Link>
                 )}
 
