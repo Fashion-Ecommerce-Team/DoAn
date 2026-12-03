@@ -75,3 +75,7 @@ ai-service/evaluation/data/*.csv
 ai-service/tunning/checkpoints/best_model/
 ai-service/tunning/data/train_dataset.json
 ai-service/tunning/data/val_dataset.json
+
+# Local startup scripts
+start-all.bat
+stop-all.bat
