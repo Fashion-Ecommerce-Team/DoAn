@@ -11,6 +11,7 @@ const ROUTE_LABELS: Record<string, string> = {
   products: 'Sản phẩm',
   categories: 'Danh mục',
   brands: 'Thương hiệu',
+  banners: 'Banner quảng cáo',
   coupons: 'Mã giảm giá',
   users: 'Khách hàng',
   reviews: 'Đánh giá',
