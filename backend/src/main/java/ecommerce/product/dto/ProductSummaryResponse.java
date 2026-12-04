@@ -33,6 +33,7 @@ public class ProductSummaryResponse {
     private CategoryResponse category;
     private BrandResponse brand;
     private String primaryImageUrl;
+    private String secondaryImageUrl;
     private Integer totalStock;
     private List<String> availableSizes;
     private List<String> availableColors;
@@ -50,14 +51,23 @@ public class ProductSummaryResponse {
             return null;
         }
 
-        // 1. Determine primary image
+        // 1. Determine primary image and a secondary image for hover preview
         String primaryImg = null;
+        String secondaryImg = null;
         if (product.getImages() != null && !product.getImages().isEmpty()) {
             primaryImg = product.getImages().stream()
                     .filter(img -> Boolean.TRUE.equals(img.getIsPrimary()))
                     .map(ProductImage::getImageUrl)
                     .findFirst()
                     .orElse(product.getImages().get(0).getImageUrl());
+
+            final String primary = primaryImg;
+            secondaryImg = product.getImages().stream()
+                    .map(ProductImage::getImageUrl)
+                    .filter(Objects::nonNull)
+                    .filter(url -> !url.equals(primary))
+                    .findFirst()
+                    .orElse(null);
         }
 
         // 2. Aggregate variant info: total stock, available sizes and colors
@@ -97,6 +107,7 @@ public class ProductSummaryResponse {
                 .category(CategoryResponse.fromEntity(product.getCategory()))
                 .brand(BrandResponse.fromEntity(product.getBrand()))
                 .primaryImageUrl(primaryImg)
+                .secondaryImageUrl(secondaryImg)
                 .totalStock(totalStock)
                 .availableSizes(sizes)
                 .availableColors(colors)

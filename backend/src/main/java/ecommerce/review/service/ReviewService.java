@@ -49,6 +49,17 @@ public class ReviewService {
                                                           int size,
                                                           String sortBy,
                                                           String sortDir) {
+        return getProductReviews(productId, rating, page, size, sortBy, sortDir, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductReviewSummaryResponse getProductReviews(Long productId,
+                                                          Integer rating,
+                                                          int page,
+                                                          int size,
+                                                          String sortBy,
+                                                          String sortDir,
+                                                          String currentUserEmail) {
         // Kiểm tra sản phẩm tồn tại
         productRepository.findByIdAndStatus(productId, "ACTIVE")
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + productId));
@@ -100,11 +111,25 @@ public class ReviewService {
             }
         }
 
+        boolean canReview = false;
+        boolean hasReviewed = false;
+        if (currentUserEmail != null && !currentUserEmail.isBlank()) {
+            User currentUser = userRepository.findByEmail(currentUserEmail).orElse(null);
+            if (currentUser != null) {
+                hasReviewed = reviewRepository.existsByUserIdAndProductIdAndStatus(
+                        currentUser.getId(), productId, "PUBLISHED");
+                boolean hasPurchased = checkUserPurchasedProduct(currentUser.getId(), productId, null);
+                canReview = hasPurchased && !hasReviewed;
+            }
+        }
+
         return ProductReviewSummaryResponse.builder()
                 .averageRating(averageRating)
                 .totalReviews(totalReviews)
                 .ratingCounts(ratingCounts)
                 .reviews(pageResponse)
+                .canReview(canReview)
+                .hasReviewed(hasReviewed)
                 .build();
     }
 
@@ -116,8 +141,15 @@ public class ReviewService {
         Product product = productRepository.findByIdAndStatus(request.getProductId(), "ACTIVE")
                 .orElseThrow(() -> new ResourceNotFoundException("Sản phẩm không tồn tại hoặc đã ngừng kinh doanh với ID: " + request.getProductId()));
 
-        // Kiểm tra xem người dùng đã từng mua sản phẩm này chưa (Verified Purchase)
+        // Kiểm tra xem người dùng đã mua và hoàn thành đơn hàng chứa sản phẩm này chưa
         boolean isVerified = checkUserPurchasedProduct(user.getId(), product.getId(), request.getOrderDetailId());
+        if (!isVerified) {
+            throw new IllegalStateException("Bạn chỉ có thể đánh giá sản phẩm sau khi đã mua và hoàn thành đơn hàng!");
+        }
+
+        if (reviewRepository.existsByUserIdAndProductIdAndStatus(user.getId(), product.getId(), "PUBLISHED")) {
+            throw new IllegalStateException("Bạn đã đánh giá sản phẩm này rồi!");
+        }
 
         // Phân loại cảm xúc sơ bộ (Sentiment Analysis)
         String sentimentLabel = determineSentiment(request.getRating(), request.getComment());
@@ -185,8 +217,12 @@ public class ReviewService {
                     SELECT COUNT(*)
                     FROM orders o
                     JOIN order_details od ON o.id = od.order_id
-                    WHERE o.user_id = ? AND od.id = ?
-                    """, Integer.class, userId, orderDetailId);
+                    JOIN product_variants pv ON od.product_variant_id = pv.id
+                    WHERE o.user_id = ?
+                      AND od.id = ?
+                      AND pv.product_id = ?
+                      AND UPPER(o.status) IN ('COMPLETED', 'DELIVERED')
+                    """, Integer.class, userId, orderDetailId, productId);
                 if (count != null && count > 0) {
                     return true;
                 }
@@ -197,7 +233,9 @@ public class ReviewService {
                 FROM orders o
                 JOIN order_details od ON o.id = od.order_id
                 JOIN product_variants pv ON od.product_variant_id = pv.id
-                WHERE o.user_id = ? AND pv.product_id = ?
+                WHERE o.user_id = ?
+                  AND pv.product_id = ?
+                  AND UPPER(o.status) IN ('COMPLETED', 'DELIVERED')
                 """, Integer.class, userId, productId);
             return count != null && count > 0;
         } catch (Exception e) {

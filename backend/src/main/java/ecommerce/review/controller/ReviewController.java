@@ -35,8 +35,11 @@ public class ReviewController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
-            @RequestParam(defaultValue = "desc") String sortDir) {
-        ProductReviewSummaryResponse response = reviewService.getProductReviews(productId, rating, page, size, sortBy, sortDir);
+            @RequestParam(defaultValue = "desc") String sortDir,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        String currentUserEmail = (userDetails != null) ? userDetails.getUsername() : null;
+        ProductReviewSummaryResponse response = reviewService.getProductReviews(
+                productId, rating, page, size, sortBy, sortDir, currentUserEmail);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách đánh giá sản phẩm thành công!", response));
     }
 

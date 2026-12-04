@@ -22,4 +22,13 @@ public class ChangePasswordRequest {
 
     @NotBlank(message = "Xác nhận mật khẩu mới không được để trống")
     private String confirmPassword;
+
+    @NotBlank(message = "Mã xác minh OTP không được để trống")
+    private String otp;
+
+    public ChangePasswordRequest(String currentPassword, String newPassword, String confirmPassword) {
+        this.currentPassword = currentPassword;
+        this.newPassword = newPassword;
+        this.confirmPassword = confirmPassword;
+    }
 }

@@ -4,8 +4,9 @@ import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useDispatch } from 'react-redux';
-import { setCredentials, isAdminRole } from '@/features/auth/authSlice';
+import { setCredentials, isAdminRole, AuthUser } from '@/features/auth/authSlice';
 import { authApi } from '@/features/auth/services/auth.api';
+import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
 import { Eye, EyeOff, ArrowRight, Lock, Mail, ShieldCheck, CheckCircle2, AlertCircle, X } from 'lucide-react';
 
 function LoginForm() {
@@ -21,6 +22,31 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const completeLogin = (data: { token: string; user: AuthUser }, isGoogle = false) => {
+    dispatch(setCredentials(data));
+    const isAdmin = isAdminRole(data.user.role);
+    const customRedirect = searchParams.get('redirect');
+
+    let targetPath = '/';
+    if (isAdmin) {
+      targetPath = customRedirect && customRedirect !== '/' ? customRedirect : '/admin';
+      setFeedback({
+        type: 'success',
+        message: `Chào mừng Quản trị viên ${data.user.fullName || ''}! Đang chuyển vào trang Quản trị...`,
+      });
+    } else {
+      targetPath = customRedirect && !customRedirect.startsWith('/admin') ? customRedirect : '/';
+      setFeedback({
+        type: 'success',
+        message: `${isGoogle ? 'Đăng nhập bằng Google thành công!' : 'Đăng nhập thành công!'} Chào mừng ${data.user.fullName || 'bạn'} quay trở lại.`,
+      });
+    }
+
+    setTimeout(() => {
+      router.push(targetPath);
+    }, 450);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,33 +64,29 @@ function LoginForm() {
         password: formData.password,
       });
 
-      dispatch(setCredentials(data));
-      const isAdmin = isAdminRole(data.user.role);
-      const customRedirect = searchParams.get('redirect');
-
-      let targetPath = '/';
-      if (isAdmin) {
-        targetPath = customRedirect && customRedirect !== '/' ? customRedirect : '/admin';
-        setFeedback({
-          type: 'success',
-          message: `Chào mừng Quản trị viên ${data.user.fullName || ''}! Đang chuyển vào trang Quản trị...`,
-        });
-      } else {
-        targetPath = customRedirect && !customRedirect.startsWith('/admin') ? customRedirect : '/';
-        setFeedback({
-          type: 'success',
-          message: `Đăng nhập thành công! Chào mừng ${data.user.fullName || 'bạn'} quay trở lại.`,
-        });
-      }
-
-      setTimeout(() => {
-        router.push(targetPath);
-      }, 450);
+      completeLogin(data, false);
     } catch (err: unknown) {
       const errorMsg =
         (err as { response?: { data?: { message?: string; error?: string } } })?.response?.data?.message ||
         (err as { response?: { data?: { message?: string; error?: string } } })?.response?.data?.error ||
         'Email hoặc mật khẩu không chính xác!';
+      setFeedback({ type: 'error', message: errorMsg });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async (idToken: string) => {
+    setFeedback(null);
+    setLoading(true);
+    try {
+      const data = await authApi.loginWithGoogle(idToken);
+      completeLogin(data, true);
+    } catch (err: unknown) {
+      const errorMsg =
+        (err as { response?: { data?: { message?: string; error?: string } } })?.response?.data?.message ||
+        (err as { response?: { data?: { message?: string; error?: string } } })?.response?.data?.error ||
+        'Đăng nhập bằng Google thất bại. Vui lòng thử lại!';
       setFeedback({ type: 'error', message: errorMsg });
     } finally {
       setLoading(false);
@@ -80,9 +102,7 @@ function LoginForm() {
             <span className="text-2xl font-black font-sans uppercase tracking-tight text-neutral-950">
               SEEME®
             </span>
-            <span className="block text-[9px] font-mono tracking-widest text-neutral-500 lowercase -mt-1">
-              madeinvietnam
-            </span>
+
           </Link>
           <h1 className="text-lg font-bold uppercase tracking-wider text-neutral-900 mt-2">
             Đăng Nhập Tài Khoản
@@ -96,11 +116,10 @@ function LoginForm() {
         {feedback && (
           <div
             role="status"
-            className={`mt-5 p-3 rounded-xs border text-xs font-medium flex items-start justify-between gap-2.5 animate-in fade-in duration-150 ${
-              feedback.type === 'success'
+            className={`mt-5 p-3 rounded-xs border text-xs font-medium flex items-start justify-between gap-2.5 animate-in fade-in duration-150 ${feedback.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
-            }`}
+              }`}
           >
             <div className="flex items-start gap-2">
               {feedback.type === 'success' ? (
@@ -146,6 +165,12 @@ function LoginForm() {
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700">
                 Mật Khẩu *
               </label>
+              <Link
+                href="/forgot-password"
+                className="text-xs font-semibold text-neutral-600 hover:text-black underline underline-offset-4 transition-colors"
+              >
+                Quên mật khẩu?
+              </Link>
             </div>
             <div className="relative">
               <input
@@ -189,6 +214,23 @@ function LoginForm() {
             </button>
           </div>
         </form>
+
+        {/* Google Sign-In Divider & Button */}
+        <div className="mt-5">
+          <div className="relative flex items-center justify-center my-4">
+            <div className="w-full border-t border-neutral-200" />
+            <span className="bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-neutral-400 shrink-0">
+              Hoặc tiếp tục với
+            </span>
+            <div className="w-full border-t border-neutral-200" />
+          </div>
+
+          <GoogleSignInButton
+            onSuccess={handleGoogleLogin}
+            onError={(msg) => setFeedback({ type: 'error', message: msg })}
+            disabled={loading}
+          />
+        </div>
 
         {/* Assurance badges */}
         <div className="mt-6 pt-5 border-t border-neutral-100 flex items-center justify-center gap-2 text-[11px] text-neutral-400">

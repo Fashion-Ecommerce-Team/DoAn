@@ -109,22 +109,204 @@ public class EmbeddingSyncServiceImpl implements EmbeddingSyncService {
         logRepo.findByProductIdAndImageId(productId, null).ifPresent(l -> logRepo.delete(l));
 
         qdrant.ensureCollection();
-        int ok = 0;
-        int fail = 0;
-        for (ProductImage img : images) {
-            if (syncImage(product, img)) {
-                ok++;
-            } else {
-                fail++;
+        Map<Long, Map<String, Object>> batchRes = syncProductsBatch(List.of(productId));
+        return batchRes.getOrDefault(productId, Map.of("productId", productId, "totalImages", images.size(), "successImages", 0, "failedImages", images.size()));
+    }
+
+    @Override
+    public Map<Long, Map<String, Object>> syncProductsBatch(List<Long> productIds) {
+        Map<Long, Map<String, Object>> results = new LinkedHashMap<>();
+        if (productIds == null || productIds.isEmpty()) {
+            return results;
+        }
+
+        qdrant.ensureCollection();
+
+        List<Product> products = productRepo.findAllById(productIds);
+        Map<Long, Product> productMap = new LinkedHashMap<>();
+        for (Product p : products) {
+            productMap.put(p.getId(), p);
+        }
+
+        // Pre-load category & brand names để tránh N+1 queries
+        Set<Long> catIds = new HashSet<>();
+        Set<Long> brandIds = new HashSet<>();
+        for (Product p : products) {
+            if (p.getCategoryId() != null) catIds.add(p.getCategoryId());
+            if (p.getBrandId() != null) brandIds.add(p.getBrandId());
+        }
+        Map<Long, String> categoryNames = new HashMap<>();
+        if (!catIds.isEmpty()) {
+            categoryRepo.findAllById(catIds).forEach(c -> categoryNames.put(c.getId(), c.getName()));
+        }
+        Map<Long, String> brandNames = new HashMap<>();
+        if (!brandIds.isEmpty()) {
+            brandRepo.findAllById(brandIds).forEach(b -> brandNames.put(b.getId(), b.getName()));
+        }
+
+        // Pre-load existing logs trong 1 query
+        Map<String, EmbeddingSyncLog> existingLogs = new HashMap<>();
+        for (EmbeddingSyncLog l : logRepo.findByProductIdIn(productIds)) {
+            existingLogs.put(l.getProductId() + ":" + l.getImageId(), l);
+        }
+
+        record ImageTask(Product product, ProductImage image, String pointId, EmbeddingSyncLog syncLog) {}
+        List<ImageTask> tasks = new ArrayList<>();
+        List<EmbeddingSyncLog> logsToDelete = new ArrayList<>();
+        List<EmbeddingSyncLog> logsToSave = new ArrayList<>();
+        Map<Long, int[]> perProductStats = new LinkedHashMap<>(); // [total, ok, fail]
+
+        for (Long pid : productIds) {
+            Product product = productMap.get(pid);
+            if (product == null) {
+                results.put(pid, Map.of("productId", pid, "totalImages", 0, "successImages", 0, "failedImages", 0, "status", "NOT_FOUND"));
+                continue;
+            }
+            if (product.getStatus() == EntityStatus.DELETED) {
+                deleteProduct(pid);
+                results.put(pid, Map.of("productId", pid, "totalImages", 0, "successImages", 0, "failedImages", 0, "status", "DELETED"));
+                continue;
+            }
+
+            List<ProductImage> images = imageRepo.findByProductId(pid);
+            if (images == null || images.isEmpty()) {
+                EmbeddingSyncLog noImgLog = existingLogs.getOrDefault(
+                        pid + ":null",
+                        EmbeddingSyncLog.builder().productId(pid).build()
+                );
+                noImgLog.setImageId(null);
+                noImgLog.setQdrantPointId(null);
+                noImgLog.setModelVersion(modelVersion);
+                noImgLog.setEmbeddingType("IMAGE");
+                noImgLog.setStatus("NO_IMAGE");
+                noImgLog.setNeedsResync(false);
+                noImgLog.setErrorMessage("Sản phẩm chưa có ảnh trong hệ thống");
+                noImgLog.setSyncedAt(null);
+                logsToSave.add(noImgLog);
+                results.put(pid, Map.of("productId", pid, "totalImages", 0, "successImages", 0, "failedImages", 0, "status", "NO_IMAGE"));
+                continue;
+            }
+
+            EmbeddingSyncLog oldNoImg = existingLogs.get(pid + ":null");
+            if (oldNoImg != null) {
+                logsToDelete.add(oldNoImg);
+            }
+
+            perProductStats.put(pid, new int[]{images.size(), 0, 0});
+            for (ProductImage img : images) {
+                String pointId = generatePointId(pid, img.getId());
+                EmbeddingSyncLog syncLog = existingLogs.getOrDefault(
+                        pid + ":" + img.getId(),
+                        EmbeddingSyncLog.builder().productId(pid).imageId(img.getId()).build()
+                );
+                syncLog.setQdrantPointId(pointId);
+                syncLog.setModelVersion(modelVersion);
+                syncLog.setEmbeddingType("IMAGE");
+                syncLog.setNeedsResync(false);
+                tasks.add(new ImageTask(product, img, pointId, syncLog));
             }
         }
 
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("productId", productId);
-        res.put("totalImages", images.size());
-        res.put("successImages", ok);
-        res.put("failedImages", fail);
-        return res;
+        if (!logsToDelete.isEmpty()) {
+            logRepo.deleteAll(logsToDelete);
+        }
+
+        if (!tasks.isEmpty()) {
+            List<String> urls = tasks.stream().map(t -> t.image().getImageUrl()).toList();
+            List<AiEmbeddingClient.BatchEmbedResult> embedResults;
+            try {
+                embedResults = ai.embedImageUrlsBatch(urls, 32, 16, false);
+            } catch (Exception e) {
+                log.error("Batch embed failed cho {} ảnh: {}", urls.size(), e.getMessage());
+                String errMsg = e.getMessage();
+                String trimmedErr = errMsg != null && errMsg.length() > 1000 ? errMsg.substring(0, 1000) : errMsg;
+                for (ImageTask task : tasks) {
+                    task.syncLog().setStatus("FAILED");
+                    task.syncLog().setErrorMessage(trimmedErr);
+                    logsToSave.add(task.syncLog());
+                    perProductStats.get(task.product().getId())[2]++;
+                }
+                embedResults = List.of();
+            }
+
+            if (!embedResults.isEmpty()) {
+                // Pre-build product payload 1 lần cho mỗi sản phẩm trong batch
+                Map<Long, Map<String, Object>> basePayloads = new HashMap<>();
+                for (Long pid : perProductStats.keySet()) {
+                    Product p = productMap.get(pid);
+                    basePayloads.put(pid, buildProductPayloadFast(p, categoryNames, brandNames));
+                }
+
+                List<Map<String, Object>> qdrantPoints = new ArrayList<>();
+                List<ImageTask> succeededTasks = new ArrayList<>();
+
+                for (int i = 0; i < tasks.size(); i++) {
+                    ImageTask task = tasks.get(i);
+                    AiEmbeddingClient.BatchEmbedResult r = i < embedResults.size() ? embedResults.get(i) : null;
+                    if (r != null && r.success() && r.embedding() != null) {
+                        Map<String, Object> payload = new LinkedHashMap<>(basePayloads.get(task.product().getId()));
+                        payload.put("product_id", task.product().getId());
+                        payload.put("image_id", task.image().getId());
+                        payload.put("image_url", task.image().getImageUrl());
+                        payload.put("is_primary", Boolean.TRUE.equals(task.image().getIsPrimary()));
+
+                        qdrantPoints.add(Map.of(
+                                "id", task.pointId(),
+                                "vector", r.embedding(),
+                                "payload", payload
+                        ));
+                        succeededTasks.add(task);
+                    } else {
+                        String err = (r != null && r.error() != null) ? r.error() : "Lỗi không xác định khi tạo vector";
+                        task.syncLog().setStatus("FAILED");
+                        task.syncLog().setErrorMessage(err.length() > 1000 ? err.substring(0, 1000) : err);
+                        logsToSave.add(task.syncLog());
+                        perProductStats.get(task.product().getId())[2]++;
+                    }
+                }
+
+                if (!qdrantPoints.isEmpty()) {
+                    try {
+                        qdrant.upsertBatch(qdrantPoints, false);
+                        LocalDateTime now = LocalDateTime.now();
+                        for (ImageTask task : succeededTasks) {
+                            task.syncLog().setStatus("SUCCESS");
+                            task.syncLog().setErrorMessage(null);
+                            task.syncLog().setSyncedAt(now);
+                            logsToSave.add(task.syncLog());
+                            perProductStats.get(task.product().getId())[1]++;
+                        }
+                    } catch (Exception e) {
+                        log.error("Qdrant upsertBatch failed cho {} points: {}", qdrantPoints.size(), e.getMessage());
+                        String err = e.getMessage();
+                        String trimmedErr = err != null && err.length() > 1000 ? err.substring(0, 1000) : err;
+                        for (ImageTask task : succeededTasks) {
+                            task.syncLog().setStatus("FAILED");
+                            task.syncLog().setErrorMessage(trimmedErr);
+                            logsToSave.add(task.syncLog());
+                            perProductStats.get(task.product().getId())[2]++;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!logsToSave.isEmpty()) {
+            logRepo.saveAll(logsToSave);
+        }
+
+        for (Map.Entry<Long, int[]> entry : perProductStats.entrySet()) {
+            Long pid = entry.getKey();
+            int[] st = entry.getValue();
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("productId", pid);
+            res.put("totalImages", st[0]);
+            res.put("successImages", st[1]);
+            res.put("failedImages", st[2]);
+            results.put(pid, res);
+        }
+
+        return results;
     }
 
     @Override
@@ -327,6 +509,24 @@ public class EmbeddingSyncServiceImpl implements EmbeddingSyncService {
         m.put("image_id", img.getId());
         m.put("image_url", img.getImageUrl());
         m.put("is_primary", Boolean.TRUE.equals(img.getIsPrimary()));
+        return m;
+    }
+
+    /** Các trường của sản phẩm dùng chung (dùng map pre-loaded cho batch sync) */
+    private Map<String, Object> buildProductPayloadFast(Product p, Map<Long, String> categoryNames, Map<Long, String> brandNames) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("product_name", p.getName());
+        m.put("product_slug", p.getSlug());
+        m.put("base_price", p.getBasePrice() == null ? null : p.getBasePrice().doubleValue());
+        m.put("discount_price", p.getDiscountPrice() == null ? null : p.getDiscountPrice().doubleValue());
+        m.put("category_id", p.getCategoryId());
+        m.put("category_name", p.getCategoryId() == null ? null : categoryNames.get(p.getCategoryId()));
+        m.put("brand_id", p.getBrandId());
+        m.put("brand_name", p.getBrandId() == null ? null : brandNames.get(p.getBrandId()));
+        m.put("gender", p.getGender());
+        m.put("tags", parseTags(p.getTags()));
+        m.put("in_stock", isProductInStock(p.getId()));
+        m.put("status", p.getStatus() == null ? "INACTIVE" : p.getStatus().name());
         return m;
     }
 

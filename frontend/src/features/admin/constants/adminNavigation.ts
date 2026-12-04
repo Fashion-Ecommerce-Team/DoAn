@@ -12,6 +12,8 @@ import {
   Star,
   Sparkles,
   BookOpen,
+  Image as ImageIcon,
+  Bell,
   LucideIcon
 } from 'lucide-react';
 
@@ -53,6 +55,8 @@ export const ADMIN_NAVIGATION: AdminNavGroup[] = [
     groupTitle: 'MARKETING & TƯƠNG TÁC',
     items: [
       { name: 'Banner quảng cáo', href: '/admin/banners', icon: ImageIcon },
+      { name: 'Quản lý Banner', href: '/admin/banners', icon: ImageIcon },
+      { name: 'Thông báo người dùng', href: '/admin/notifications', icon: Bell },
       { name: 'Mã giảm giá', href: '/admin/coupons', icon: TicketPercent },
       { name: 'Đánh giá sản phẩm', href: '/admin/reviews', icon: Star },
     ],

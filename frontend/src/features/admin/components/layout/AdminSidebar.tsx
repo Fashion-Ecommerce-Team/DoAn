@@ -1,10 +1,9 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { ShieldCheck, LogOut, X, Sparkles } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ShieldCheck, LogOut, Store, X } from 'lucide-react';
+import { ShieldCheck, LogOut, Store, X, Sparkles } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '@/store';
 import { logout } from '@/features/auth/authSlice';
@@ -22,6 +21,18 @@ export default function AdminSidebar({ mobileOpen = false, onCloseMobile }: Admi
   const router = useRouter();
   const dispatch = useDispatch();
   const { user } = useSelector((state: RootState) => state.auth);
+  const [avatarError, setAvatarError] = useState(false);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [user?.avatarUrl]);
+
+  const initials = (user?.fullName || 'AD')
+    .split(' ')
+    .filter(Boolean)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 
   const handleAdminLogout = () => {
     dispatch(logout());
@@ -109,27 +120,29 @@ export default function AdminSidebar({ mobileOpen = false, onCloseMobile }: Admi
       {/* Admin Profile Footer */}
       <div className="p-3 border-t border-slate-100 bg-slate-50/50">
         <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
-          <div className="relative w-8 h-8 rounded-lg bg-gradient-to-tr from-[#0099FF] to-[#0077cc] flex items-center justify-center text-white font-bold text-xs ring-2 ring-sky-100 shadow-xs flex-shrink-0">
-            <ShieldCheck className="w-4 h-4 text-white" />
-          </div>
+          {user?.avatarUrl && !avatarError ? (
+            <img
+              src={user.avatarUrl}
+              alt={user.fullName || 'Admin'}
+              onError={() => setAvatarError(true)}
+              className="w-8 h-8 rounded-lg object-cover ring-2 ring-sky-100 shadow-xs flex-shrink-0"
+            />
+          ) : (
+            <div className="relative w-8 h-8 rounded-lg bg-gradient-to-tr from-[#0099FF] to-[#0077cc] flex items-center justify-center text-white font-bold text-xs ring-2 ring-sky-100 shadow-xs flex-shrink-0">
+              {initials ? <span>{initials}</span> : <ShieldCheck className="w-4 h-4 text-white" />}
+            </div>
+          )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
-              <p className="text-xs font-bold text-slate-900 truncate">Administrator</p>
+              <p className="text-xs font-bold text-slate-900 truncate">{user?.fullName || 'Administrator'}</p>
               <Sparkles className="w-3 h-3 text-amber-500 flex-shrink-0" />
             </div>
-            <p className="text-[10px] text-slate-400 truncate">admin@system.local</p>
-          </div>
-          <Link
-            href="/"
-            title="Quay lại Shop"
-            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors flex-shrink-0"
-            <p className="text-xs font-bold text-white truncate">{user?.fullName || 'Administrator'}</p>
-            <p className="text-[11px] text-slate-400 truncate">{user?.email || 'admin@system.local'}</p>
+            <p className="text-[10px] text-slate-400 truncate">{user?.email || 'admin@system.local'}</p>
           </div>
           <Link
             href="/"
             title="Về giao diện Cửa hàng"
-            className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-slate-800 rounded-md transition-colors"
+            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors flex-shrink-0"
           >
             <Store className="w-4 h-4" />
           </Link>
@@ -137,7 +150,7 @@ export default function AdminSidebar({ mobileOpen = false, onCloseMobile }: Admi
             type="button"
             onClick={handleAdminLogout}
             title="Đăng xuất"
-            className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded-md transition-colors"
+            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors flex-shrink-0"
           >
             <LogOut className="w-4 h-4" />
           </button>

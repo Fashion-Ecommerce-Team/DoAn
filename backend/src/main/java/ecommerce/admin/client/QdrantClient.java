@@ -17,6 +17,7 @@ public class QdrantClient {
     private final RestClient rest;
     private final String collection;
     private final int vectorSize;
+    private volatile boolean collectionEnsured = false;
 
     public QdrantClient(@Value("${qdrant.url}") String url,
                         @Value("${qdrant.api-key:}") String apiKey,
@@ -37,19 +38,28 @@ public class QdrantClient {
         return collection;
     }
 
-    /** Tao collection (Cosine, 512 dimensions) + payload indexes neu chua ton tai. */
+    /** Tao collection (Cosine, 512 dimensions) + payload indexes neu chua ton tai (co cache). */
     public void ensureCollection() {
-        ensureCollection(collection, vectorSize);
+        if (collectionEnsured) {
+            return;
+        }
+        synchronized (this) {
+            if (collectionEnsured) {
+                return;
+            }
+            ensureCollection(collection, vectorSize);
 
-        // Tao payload index phuc vu loc theo spec
-        createIndex(collection, "product_id", "integer");
-        createIndex(collection, "category_id", "integer");
-        createIndex(collection, "category_name", "keyword");
-        createIndex(collection, "brand_id", "integer");
-        createIndex(collection, "brand_name", "keyword");
-        createIndex(collection, "gender", "keyword");
-        createIndex(collection, "in_stock", "bool");
-        createIndex(collection, "status", "keyword");
+            // Tao payload index phuc vu loc theo spec
+            createIndex(collection, "product_id", "integer");
+            createIndex(collection, "category_id", "integer");
+            createIndex(collection, "category_name", "keyword");
+            createIndex(collection, "brand_id", "integer");
+            createIndex(collection, "brand_name", "keyword");
+            createIndex(collection, "gender", "keyword");
+            createIndex(collection, "in_stock", "bool");
+            createIndex(collection, "status", "keyword");
+            collectionEnsured = true;
+        }
     }
 
     /** Tao collection voi ten va vectorSize tuy chinh neu chua ton tai */
@@ -91,6 +101,17 @@ public class QdrantClient {
         rest.put().uri("/collections/{c}/points?wait=true", customCollection)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("points", List.of(point)))
+                .retrieve().toBodilessEntity();
+    }
+
+    /** Upsert nhieu vector + payload trong 1 HTTP request de toi uu toc do dong bo hang loat */
+    public void upsertBatch(List<Map<String, Object>> points, boolean wait) {
+        if (points == null || points.isEmpty()) {
+            return;
+        }
+        rest.put().uri("/collections/{c}/points?wait=" + wait, collection)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("points", points))
                 .retrieve().toBodilessEntity();
     }
 
@@ -138,12 +159,53 @@ public class QdrantClient {
             rest.delete().uri("/collections/{c}", customCollection).retrieve().toBodilessEntity();
         } catch (Exception ignored) {
         }
+        if (collection.equals(customCollection)) {
+            collectionEnsured = false;
+        }
     }
 
     /** Xoa sach toan bo points bang cach recreate collection voi vectorSize moi */
     public void clearCollection(String customCollection, int size) {
         deleteCollection(customCollection);
         ensureCollection(customCollection, size);
+    }
+
+    /** Tìm kiếm ngữ nghĩa theo vector trên Qdrant, trả về product_id -> điểm tương đồng cao nhất */
+    @SuppressWarnings("unchecked")
+    public Map<Long, Double> searchProducts(List<Double> vector, int limit, double scoreThreshold) {
+        Map<Long, Double> scores = new java.util.LinkedHashMap<>();
+        try {
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("vector", vector);
+            body.put("limit", limit);
+            body.put("with_payload", List.of("product_id"));
+            if (scoreThreshold > 0) {
+                body.put("score_threshold", scoreThreshold);
+            }
+
+            Map<String, Object> res = rest.post()
+                    .uri("/collections/{c}/points/search", collection)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(Map.class);
+
+            if (res == null || !(res.get("result") instanceof List<?> points)) {
+                return scores;
+            }
+            for (Object item : points) {
+                if (!(item instanceof Map<?, ?> point)) continue;
+                Object payloadObj = point.get("payload");
+                Object scoreObj = point.get("score");
+                if (payloadObj instanceof Map<?, ?> payload && payload.get("product_id") instanceof Number pidNum && scoreObj instanceof Number scNum) {
+                    Long pid = pidNum.longValue();
+                    double sc = scNum.doubleValue();
+                    scores.merge(pid, sc, Math::max);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return scores;
     }
 
     /** Lay thong tin ve collection mac dinh */

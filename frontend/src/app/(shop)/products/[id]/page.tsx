@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { productApi } from '@/features/shop/services/product.api';
 import { wishlistApi } from '@/features/shop/services/wishlist.api';
 import { reviewApi, ReviewItem, ProductReviewSummary } from '@/features/shop/services/review.api';
+import cartApi from '@/features/cart/cartApi';
 import { ProductDetail, ProductVariant } from '@/features/shop/types/product.types';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store';
@@ -39,6 +40,7 @@ export default function ProductDetailPage() {
   const [quantity, setQuantity] = useState<number>(1);
   const [isWishlisted, setIsWishlisted] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const [addingToCart, setAddingToCart] = useState<boolean>(false);
 
   const [sizeGuideOpen, setSizeGuideOpen] = useState<boolean>(false);
 
@@ -94,9 +96,14 @@ export default function ProductDetailPage() {
     loadProduct();
     loadReviews();
     checkWishlistStatus();
-  }, [loadProduct, loadReviews, checkWishlistStatus]);
+  }, [loadProduct, loadReviews, checkWishlistStatus, isAuthenticated]);
 
   const handleToggleWishlist = async () => {
+    if (!isAuthenticated) {
+      toast.info('Vui lòng đăng nhập để lưu sản phẩm yêu thích!');
+      router.push(`/login?redirect=/products/${productId}`);
+      return;
+    }
     try {
       if (isWishlisted) {
         await wishlistApi.removeFromWishlist(productId);
@@ -158,7 +165,7 @@ export default function ProductDetailPage() {
       <div className="min-h-[70vh] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <span className="w-8 h-8 border-2 border-neutral-300 border-t-black rounded-full animate-spin" />
-          <span className="text-xs font-mono uppercase tracking-widest text-neutral-500">Đang tải sản phẩm...</span>
+          <span className="text-xs font-sans font-medium uppercase tracking-widest text-neutral-500">Đang tải sản phẩm...</span>
         </div>
       </div>
     );
@@ -287,20 +294,20 @@ export default function ProductDetailPage() {
     <div className="min-h-screen bg-white">
       {/* 1. Breadcrumb */}
       <div className="border-b border-neutral-200 bg-neutral-50/50 py-3.5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-neutral-500 overflow-x-auto whitespace-nowrap">
-          <Link href="/" className="hover:text-black">Trang chủ</Link>
-          <span>/</span>
-          <Link href="/products" className="hover:text-black">Sản phẩm</Link>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 text-xs font-sans font-medium tracking-wide text-neutral-500 overflow-x-auto whitespace-nowrap">
+          <Link href="/" className="hover:text-black transition-colors">Trang chủ</Link>
+          <span className="text-neutral-300">/</span>
+          <Link href="/products" className="hover:text-black transition-colors">Sản phẩm</Link>
           {product.category && (
             <>
-              <span>/</span>
-              <Link href={`/products?category=${product.category.slug}`} className="hover:text-black">
+              <span className="text-neutral-300">/</span>
+              <Link href={`/products?category=${product.category.slug}`} className="hover:text-black transition-colors">
                 {product.category.name}
               </Link>
             </>
           )}
-          <span>/</span>
-          <span className="text-black font-semibold truncate max-w-[200px] sm:max-w-xs">{product.name}</span>
+          <span className="text-neutral-300">/</span>
+          <span className="text-neutral-900 font-semibold truncate max-w-[200px] sm:max-w-xs">{product.name}</span>
         </div>
       </div>
 
@@ -367,8 +374,8 @@ export default function ProductDetailPage() {
 
             {/* Brand & Category header */}
             <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
-              <span className="text-[11px] font-mono tracking-widest uppercase text-neutral-500">
-                {product.brand?.name || 'SEEME®'} • {product.category?.name || 'STREETWEAR'}
+              <span className="text-xs font-sans font-semibold tracking-wider uppercase text-neutral-500">
+                {product.brand?.name || 'SEEME®'} • {product.category?.name || 'THỜI TRANG'}
               </span>
 
               {/* Review rating link */}
@@ -412,14 +419,14 @@ export default function ProductDetailPage() {
                   </span>
                 </div>
                 {selectedVariant?.sku && (
-                  <div className="text-[11px] font-mono text-neutral-500">
+                  <div className="text-[11px] font-sans text-neutral-500">
                     Mã SKU: <span className="font-semibold text-neutral-700">{selectedVariant.sku}</span>
                   </div>
                 )}
               </div>
               <div className="text-right">
-                <span className={`font-mono font-bold text-xs ${isOutOfStock ? 'text-red-500' : 'text-emerald-600'}`}>
-                  {isOutOfStock ? 'Hết hàng tạm thời' : `Còn lại: ${currentStock} sp`}
+                <span className={`font-sans font-bold text-xs ${isOutOfStock ? 'text-red-500' : 'text-emerald-600'}`}>
+                  {isOutOfStock ? 'Hết hàng tạm thời' : `Còn lại: ${currentStock.toLocaleString('vi-VN')} sản phẩm`}
                 </span>
               </div>
             </div>
@@ -546,8 +553,17 @@ export default function ProductDetailPage() {
             {/* BUY / ADD TO CART BUTTON */}
             <div className="pt-2">
               <button
-                disabled={isOutOfStock}
-                onClick={() => {
+                type="button"
+                disabled={isOutOfStock || addingToCart}
+                onClick={async () => {
+                  const hasToken =
+                    isAuthenticated ||
+                    (typeof window !== 'undefined' && Boolean(localStorage.getItem('token')));
+                  if (!hasToken) {
+                    toast.info('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!');
+                    router.push(`/login?redirect=/products/${productId}`);
+                    return;
+                  }
                   if (availableColors.length > 0 && !selectedColor) {
                     toast.error('Vui lòng chọn màu sắc trước khi thêm vào giỏ!');
                     return;
@@ -560,14 +576,48 @@ export default function ProductDetailPage() {
                     toast.error('Phân loại sản phẩm này tạm hết hàng!');
                     return;
                   }
-                  toast.success(
-                    `Đã thêm vào giỏ hàng: ${product.name} [${selectedColor ? selectedColor + ' - ' : ''}Size ${selectedSize || 'F'}] x${quantity}!`
-                  );
+                  const targetVariant =
+                    selectedVariant ||
+                    product.variants?.find((v) => v.stockQuantity > 0);
+                  if (!targetVariant) {
+                    toast.error('Sản phẩm này chưa có biến thể (màu/size) để thêm vào giỏ hàng!');
+                    return;
+                  }
+
+                  setAddingToCart(true);
+                  try {
+                    await cartApi.addItem(targetVariant.id, quantity);
+                    if (typeof window !== 'undefined') {
+                      window.dispatchEvent(new Event('cart_updated'));
+                    }
+                    toast.success(
+                      `Đã thêm vào giỏ hàng: ${product.name} [${targetVariant.color ? targetVariant.color + ' - ' : ''}Size ${targetVariant.size || 'F'}] x${quantity}!`,
+                      {
+                        action: {
+                          label: 'Xem giỏ hàng',
+                          onClick: () => router.push('/cart'),
+                        },
+                      }
+                    );
+                  } catch (err: unknown) {
+                    const status = (err as { response?: { status?: number } })?.response?.status;
+                    if (status === 401 || status === 403) {
+                      toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!');
+                      router.push(`/login?redirect=/products/${productId}`);
+                      return;
+                    }
+                    const msg =
+                      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+                      'Không thể thêm sản phẩm vào giỏ hàng. Vui lòng thử lại!';
+                    toast.error(msg);
+                  } finally {
+                    setAddingToCart(false);
+                  }
                 }}
                 className="w-full py-4 bg-black text-white hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-black uppercase tracking-widest transition-all rounded-xs flex items-center justify-center gap-2 cursor-pointer shadow-md"
               >
                 <ShoppingBag size={16} />
-                {isOutOfStock ? 'HẾT HÀNG' : 'THÊM VÀO GIỎ HÀNG'}
+                {isOutOfStock ? 'HẾT HÀNG' : addingToCart ? 'ĐANG THÊM...' : 'THÊM VÀO GIỎ HÀNG'}
               </button>
             </div>
 
@@ -669,8 +719,8 @@ export default function ProductDetailPage() {
                       <Star key={star} size={16} className="fill-amber-400 text-amber-400" />
                     ))}
                   </div>
-                  <span className="text-xs text-neutral-500 mt-1 font-mono">
-                    Dựa trên {reviewsSummary?.totalReviews || 0} lượt đánh giá
+                  <span className="text-xs text-neutral-500 mt-1 font-sans font-medium">
+                    Dựa trên {(reviewsSummary?.totalReviews || 0).toLocaleString('vi-VN')} lượt đánh giá
                   </span>
                 </div>
 
@@ -709,7 +759,28 @@ export default function ProductDetailPage() {
                   <MessageSquare size={16} /> Viết Nhận Xét Của Bạn
                 </h3>
 
-                {isAuthenticated ? (
+                {!isAuthenticated ? (
+                  <div className="py-4 text-center bg-neutral-50 border border-dashed border-neutral-200">
+                    <p className="text-xs text-neutral-600">
+                      Vui lòng <Link href={`/login?redirect=/products/${productId}`} className="font-bold underline text-black">đăng nhập</Link> để viết nhận xét và đánh giá cho sản phẩm này.
+                    </p>
+                  </div>
+                ) : reviewsSummary?.hasReviewed ? (
+                  <div className="py-4 px-4 text-center bg-emerald-50 border border-emerald-200">
+                    <p className="text-xs text-emerald-800 font-medium">
+                      Bạn đã gửi đánh giá cho sản phẩm này. Cảm ơn phản hồi của bạn!
+                    </p>
+                  </div>
+                ) : !reviewsSummary?.canReview ? (
+                  <div className="py-4 px-4 text-center bg-neutral-50 border border-dashed border-neutral-300">
+                    <p className="text-xs text-neutral-600">
+                      Chỉ khách hàng đã mua và hoàn thành đơn hàng sản phẩm này mới có thể viết đánh giá.{' '}
+                      <Link href="/profile?tab=orders" className="font-bold underline text-black">
+                        Xem đơn hàng của tôi
+                      </Link>
+                    </p>
+                  </div>
+                ) : (
                   <form onSubmit={handleSubmitReview} className="space-y-4">
                     {/* Select Rating Stars */}
                     <div>
@@ -764,12 +835,6 @@ export default function ProductDetailPage() {
                       {submittingReview ? 'Đang gửi...' : 'Gửi Đánh Giá'}
                     </button>
                   </form>
-                ) : (
-                  <div className="py-4 text-center bg-neutral-50 border border-dashed border-neutral-200">
-                    <p className="text-xs text-neutral-600">
-                      Vui lòng <Link href={`/login?redirect=/products/${productId}`} className="font-bold underline text-black">đăng nhập</Link> để viết nhận xét và đánh giá cho sản phẩm này.
-                    </p>
-                  </div>
                 )}
               </div>
 
@@ -796,12 +861,12 @@ export default function ProductDetailPage() {
                               <div className="flex items-center gap-2">
                                 <span className="text-xs font-bold text-neutral-900">{review.userFullName || 'Khách hàng'}</span>
                                 {review.isVerifiedPurchase && (
-                                  <span className="text-[10px] font-mono text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-xs flex items-center gap-0.5">
+                                  <span className="text-[10px] font-sans font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-xs flex items-center gap-0.5">
                                     <Check size={10} /> Đã mua hàng
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[10px] text-neutral-400 font-mono">{review.createdAt}</span>
+                              <span className="text-[10px] text-neutral-400 font-sans">{review.createdAt}</span>
                             </div>
                           </div>
 

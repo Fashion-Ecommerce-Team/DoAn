@@ -34,15 +34,17 @@ public class BannerServiceImpl implements BannerService {
     public PageResponse<BannerResponse> getList(String search, String status, String position, int page, int size) {
         Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
         Specification<Banner> spec = Specification.where(null);
-        if (search != null && !search.isEmpty()) {
-            spec = spec
-                    .and((root, query, cb) -> cb.like(cb.lower(root.get("title")), "%" + search.toLowerCase() + "%"));
+        if (search != null && !search.trim().isEmpty()) {
+            String keyword = "%" + search.trim().toLowerCase() + "%";
+            spec = spec.and((root, query, cb) -> cb.like(cb.lower(root.get("title")), keyword));
         }
-        if (status != null && !status.isEmpty()) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        if (status != null && !status.trim().isEmpty()) {
+            String normalizedStatus = status.trim().toUpperCase();
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), normalizedStatus));
         }
-        if (position != null && !position.isEmpty()) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("position"), position));
+        if (position != null && !position.trim().isEmpty()) {
+            String normalizedPosition = position.trim().toUpperCase();
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("position"), normalizedPosition));
         }
         Page<Banner> pageResult = repository.findAll(spec, pageable);
         return PageResponse.of(pageResult.map(this::mapToResponse));
@@ -50,9 +52,10 @@ public class BannerServiceImpl implements BannerService {
 
     @Override
     public List<BannerResponse> getActiveByPosition(String position) {
-        Specification<Banner> spec = (root, query, cb) -> cb.equal(root.get("status"), EntityStatus.ACTIVE);
-        if (position != null && !position.isEmpty()) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("position"), position.toUpperCase()));
+        Specification<Banner> spec = (root, query, cb) -> cb.equal(root.get("status"), EntityStatus.ACTIVE.name());
+        if (position != null && !position.trim().isEmpty()) {
+            String normalizedPosition = position.trim().toUpperCase();
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("position"), normalizedPosition));
         }
         return repository.findAll(spec, Sort.by("displayOrder").ascending().and(Sort.by("createdAt").descending()))
                 .stream().map(this::mapToResponse).collect(Collectors.toList());
@@ -119,12 +122,13 @@ public class BannerServiceImpl implements BannerService {
 
     @Override
     public void updateStatus(Long id, String status) {
-        if (!EntityStatus.ACTIVE.name().equalsIgnoreCase(status)
-                && !EntityStatus.INACTIVE.name().equalsIgnoreCase(status)) {
+        String normalized = status != null ? status.trim().toUpperCase() : "";
+        if (!EntityStatus.ACTIVE.name().equals(normalized)
+                && !EntityStatus.INACTIVE.name().equals(normalized)) {
             throw new IllegalArgumentException("Trạng thái banner không hợp lệ: " + status);
         }
         Banner entity = findById(id);
-        entity.setStatus(status.toUpperCase());
+        entity.setStatus(normalized);
         repository.save(entity);
     }
 

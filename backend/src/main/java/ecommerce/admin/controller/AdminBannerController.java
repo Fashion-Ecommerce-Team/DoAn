@@ -1,20 +1,14 @@
 package ecommerce.admin.controller;
 
-import jakarta.validation.Valid;
-import ecommerce.admin.dto.request.StatusRequest;
-import ecommerce.admin.dto.request.UserRoleRequest;
-
 import ecommerce.admin.dto.request.BannerRequest;
+import ecommerce.admin.dto.request.StatusRequest;
 import ecommerce.admin.dto.response.BannerResponse;
 import ecommerce.admin.service.BannerService;
 import ecommerce.common.response.ApiResponse;
 import ecommerce.common.response.PageResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Pageable;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/admin/banners")
