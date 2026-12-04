@@ -1,17 +1,18 @@
 export type BannerPosition = 'HERO' | 'SIDEBAR' | 'FOOTER';
+export type BannerStatus = 'ACTIVE' | 'INACTIVE';
 
 export interface BannerResponse {
   id: number;
   title: string;
-  subtitle?: string;
+  subtitle?: string | null;
   imageUrl: string;
-  cloudinaryPublicId?: string;
-  linkUrl?: string;
+  cloudinaryPublicId?: string | null;
+  linkUrl?: string | null;
   position: BannerPosition | string;
   displayOrder?: number;
-  status: string;
-  createdAt: string;
-  updatedAt: string;
+  status: BannerStatus | string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface BannerRequest {
@@ -22,5 +23,5 @@ export interface BannerRequest {
   linkUrl?: string;
   position?: BannerPosition | string;
   displayOrder?: number;
-  status?: string;
+  status?: BannerStatus | string;
 }

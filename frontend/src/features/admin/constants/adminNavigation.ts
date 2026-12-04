@@ -6,7 +6,6 @@ import {
   Layers,
   Tag,
   TicketPercent,
-  Image as ImageIcon,
   Users,
   ShieldCheck,
   Star,
@@ -14,7 +13,7 @@ import {
   BookOpen,
   Image as ImageIcon,
   Bell,
-  LucideIcon
+  LucideIcon,
 } from 'lucide-react';
 
 export interface AdminNavItem {
@@ -54,7 +53,6 @@ export const ADMIN_NAVIGATION: AdminNavGroup[] = [
   {
     groupTitle: 'MARKETING & TƯƠNG TÁC',
     items: [
-      { name: 'Banner quảng cáo', href: '/admin/banners', icon: ImageIcon },
       { name: 'Quản lý Banner', href: '/admin/banners', icon: ImageIcon },
       { name: 'Thông báo người dùng', href: '/admin/notifications', icon: Bell },
       { name: 'Mã giảm giá', href: '/admin/coupons', icon: TicketPercent },
