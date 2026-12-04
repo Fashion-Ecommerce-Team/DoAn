@@ -19,6 +19,26 @@ class ImageEmbedResponse(BaseModel):
     dimension: int = 512
     embedding: List[float]
 
+class ImageUrlBatchEmbedRequest(BaseModel):
+    imageUrls: List[str] = Field(..., description="Danh sách URL hình ảnh cần mã hóa theo batch")
+    batchSize: int = Field(default=32, ge=1, le=128, description="Kích thước batch đưa vào model")
+    maxWorkers: int = Field(default=16, ge=1, le=64, description="Số luồng tải ảnh song song")
+    useTta: bool = Field(default=False, description="Bật TTA 2 góc nhìn (chính xác hơn chút nhưng chậm gấp 2)")
+
+class ImageUrlBatchItemResult(BaseModel):
+    imageUrl: str
+    success: bool
+    embedding: Optional[List[float]] = None
+    error: Optional[str] = None
+
+class ImageUrlBatchEmbedResponse(BaseModel):
+    success: bool = True
+    dimension: int = 512
+    total: int
+    succeeded: int
+    failed: int
+    results: List[ImageUrlBatchItemResult]
+
 # --- 2. Catalog & Search Schemas (Tương thích với Backend E-commerce) ---
 class ProductItem(BaseModel):
     id: int

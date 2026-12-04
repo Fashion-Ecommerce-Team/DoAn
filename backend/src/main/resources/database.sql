@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- DATABASE SCHEMA â€” E-COMMERCE FASHION (HOÃ€N THIá»†N)
 -- ============================================================
 
@@ -442,6 +442,9 @@ CREATE TABLE chat_messages (
 -- Đảm bảo dung lượng LONGTEXT cho tài liệu chính sách và các đoạn cắt RAG
 -- (Khắc phục triệt để lỗi MySQL VARCHAR(255) cắt cụt văn bản khi Hibernate ddl-auto=update)
 ALTER TABLE policy_documents MODIFY COLUMN content LONGTEXT NOT NULL;
+ALTER TABLE chat_messages MODIFY COLUMN content LONGTEXT NOT NULL;
+ALTER TABLE chat_messages MODIFY COLUMN metadata TEXT NULL;
+ALTER TABLE chat_messages MODIFY COLUMN tool_calls_json TEXT NULL;
 ALTER TABLE policy_documents MODIFY COLUMN file_url TEXT NULL;
 ALTER TABLE policy_chunks MODIFY COLUMN chunk_text LONGTEXT NOT NULL;
 

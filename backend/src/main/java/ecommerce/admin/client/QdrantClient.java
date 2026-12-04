@@ -17,6 +17,7 @@ public class QdrantClient {
     private final RestClient rest;
     private final String collection;
     private final int vectorSize;
+    private volatile boolean collectionEnsured = false;
 
     public QdrantClient(@Value("${qdrant.url}") String url,
                         @Value("${qdrant.api-key:}") String apiKey,
@@ -37,19 +38,28 @@ public class QdrantClient {
         return collection;
     }
 
-    /** Tao collection (Cosine, 512 dimensions) + payload indexes neu chua ton tai. */
+    /** Tao collection (Cosine, 512 dimensions) + payload indexes neu chua ton tai (co cache). */
     public void ensureCollection() {
-        ensureCollection(collection, vectorSize);
+        if (collectionEnsured) {
+            return;
+        }
+        synchronized (this) {
+            if (collectionEnsured) {
+                return;
+            }
+            ensureCollection(collection, vectorSize);
 
-        // Tao payload index phuc vu loc theo spec
-        createIndex(collection, "product_id", "integer");
-        createIndex(collection, "category_id", "integer");
-        createIndex(collection, "category_name", "keyword");
-        createIndex(collection, "brand_id", "integer");
-        createIndex(collection, "brand_name", "keyword");
-        createIndex(collection, "gender", "keyword");
-        createIndex(collection, "in_stock", "bool");
-        createIndex(collection, "status", "keyword");
+            // Tao payload index phuc vu loc theo spec
+            createIndex(collection, "product_id", "integer");
+            createIndex(collection, "category_id", "integer");
+            createIndex(collection, "category_name", "keyword");
+            createIndex(collection, "brand_id", "integer");
+            createIndex(collection, "brand_name", "keyword");
+            createIndex(collection, "gender", "keyword");
+            createIndex(collection, "in_stock", "bool");
+            createIndex(collection, "status", "keyword");
+            collectionEnsured = true;
+        }
     }
 
     /** Tao collection voi ten va vectorSize tuy chinh neu chua ton tai */
@@ -91,6 +101,17 @@ public class QdrantClient {
         rest.put().uri("/collections/{c}/points?wait=true", customCollection)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("points", List.of(point)))
+                .retrieve().toBodilessEntity();
+    }
+
+    /** Upsert nhieu vector + payload trong 1 HTTP request de toi uu toc do dong bo hang loat */
+    public void upsertBatch(List<Map<String, Object>> points, boolean wait) {
+        if (points == null || points.isEmpty()) {
+            return;
+        }
+        rest.put().uri("/collections/{c}/points?wait=" + wait, collection)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("points", points))
                 .retrieve().toBodilessEntity();
     }
 
@@ -137,6 +158,9 @@ public class QdrantClient {
         try {
             rest.delete().uri("/collections/{c}", customCollection).retrieve().toBodilessEntity();
         } catch (Exception ignored) {
+        }
+        if (collection.equals(customCollection)) {
+            collectionEnsured = false;
         }
     }
 
