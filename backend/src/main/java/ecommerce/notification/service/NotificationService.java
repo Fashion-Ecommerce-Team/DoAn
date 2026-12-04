@@ -2,6 +2,7 @@ package ecommerce.notification.service;
 
 import ecommerce.common.exception.ResourceNotFoundException;
 import ecommerce.common.response.PageResponse;
+import ecommerce.notification.dto.BroadcastNotificationRequest;
 import ecommerce.notification.dto.NotificationRequest;
 import ecommerce.notification.dto.NotificationResponse;
 import ecommerce.notification.entity.Notification;
@@ -105,5 +106,52 @@ public class NotificationService {
 
         Notification saved = notificationRepository.save(notification);
         return NotificationResponse.fromEntity(saved);
+    }
+
+    @Transactional
+    public int broadcastNotification(BroadcastNotificationRequest request) {
+        List<User> allUsers = userRepository.findAll();
+        if (allUsers.isEmpty()) {
+            return 0;
+        }
+        String normalizedType = (request.getType() != null && !request.getType().isBlank())
+                ? request.getType().trim().toUpperCase()
+                : "SYSTEM";
+        String title = request.getTitle().trim();
+        String message = request.getMessage().trim();
+
+        List<Notification> batch = allUsers.stream()
+                .map(user -> Notification.builder()
+                        .user(user)
+                        .title(title)
+                        .message(message)
+                        .type(normalizedType)
+                        .isRead(false)
+                        .build())
+                .toList();
+
+        notificationRepository.saveAll(batch);
+        return batch.size();
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<NotificationResponse> getAllNotifications(int page, int size) {
+        int pageNo = Math.max(page, 0);
+        int pageSize = (size > 0 && size <= 100) ? size : 20;
+        Pageable pageable = PageRequest.of(pageNo, pageSize);
+
+        Page<Notification> notifPage = notificationRepository.findAllByOrderByCreatedAtDesc(pageable);
+        List<NotificationResponse> content = notifPage.getContent().stream()
+                .map(NotificationResponse::fromEntity)
+                .toList();
+
+        return PageResponse.<NotificationResponse>builder()
+                .content(content)
+                .pageNo(notifPage.getNumber())
+                .pageSize(notifPage.getSize())
+                .totalElements(notifPage.getTotalElements())
+                .totalPages(notifPage.getTotalPages())
+                .last(notifPage.isLast())
+                .build();
     }
 }

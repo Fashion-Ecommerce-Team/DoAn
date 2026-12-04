@@ -17,6 +17,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     Page<Notification> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
+    Page<Notification> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
     List<Notification> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     Optional<Notification> findByIdAndUserId(Long id, Long userId);

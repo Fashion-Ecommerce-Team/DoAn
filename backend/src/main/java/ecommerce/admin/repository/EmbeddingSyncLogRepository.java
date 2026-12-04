@@ -47,4 +47,9 @@ public interface EmbeddingSyncLogRepository extends JpaRepository<EmbeddingSyncL
 
     @Query("SELECT COUNT(DISTINCT l.productId) FROM EmbeddingSyncLog l WHERE l.status = 'SUCCESS'")
     long countSyncedProducts();
+
+    @Query("SELECT DISTINCT l.productId FROM EmbeddingSyncLog l WHERE l.status = 'SUCCESS'")
+    List<Long> findSyncedProductIds();
+
+    List<EmbeddingSyncLog> findByProductIdIn(List<Long> productIds);
 }

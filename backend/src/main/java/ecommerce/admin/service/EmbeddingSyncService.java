@@ -3,6 +3,7 @@ package ecommerce.admin.service;
 import ecommerce.admin.dto.response.EmbeddingLogResponse;
 import ecommerce.common.response.PageResponse;
 
+import java.util.List;
 import java.util.Map;
 
 public interface EmbeddingSyncService {
@@ -14,6 +15,8 @@ public interface EmbeddingSyncService {
     Map<String, Object> getStatus();
 
     Map<String, Object> syncProduct(Long productId);
+
+    Map<Long, Map<String, Object>> syncProductsBatch(List<Long> productIds);
 
     boolean syncSingleImage(Long productId, Long imageId);
 

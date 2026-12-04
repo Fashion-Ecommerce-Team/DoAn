@@ -1,10 +1,13 @@
 import io
 import os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import requests
+from requests.adapters import HTTPAdapter
 import numpy as np
 import torch
 from PIL import Image
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 from transformers import CLIPProcessor, CLIPModel
 
 from app.core.config import settings
@@ -27,6 +30,15 @@ class FashionClipModel:
         self.processor = CLIPProcessor.from_pretrained(self.model_name)
         self.model.eval()
         logger.info(f"Fashion-CLIP đã sẵn sàng trên thiết bị: {self.device}")
+
+        # Pooled HTTP session cho tải ảnh đa luồng tốc độ cao
+        self._http_session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=32, pool_maxsize=64, max_retries=1)
+        self._http_session.mount("http://", adapter)
+        self._http_session.mount("https://", adapter)
+        self._http_session.headers.update({
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        })
 
         # Optional tuned KD projection weights (lambda=1.2, beta=0.22, k_svd=96)
         self.kd_img_proj: Optional[np.ndarray] = None
@@ -127,21 +139,129 @@ class FashionClipModel:
                 vec = feat.cpu().numpy()[0].astype(np.float32)
             return self._apply_projection(vec, self.kd_img_proj)
 
+    def _apply_projection_batch(self, mat: np.ndarray, proj: Optional[np.ndarray]) -> np.ndarray:
+        if proj is None or mat.size == 0:
+            return mat
+        projected = mat @ proj.T
+        norms = np.linalg.norm(projected, axis=-1, keepdims=True)
+        norms = np.where(norms > 0, norms, 1.0)
+        return (projected / norms).astype(np.float32)
+
+    def _autocast_ctx(self):
+        if self.device == "cuda":
+            return torch.amp.autocast("cuda", dtype=torch.float16)
+        return nullcontext()
+
+    def encode_images_batch(
+        self,
+        images: List[Image.Image],
+        batch_size: int = 32,
+        use_tta: bool = False
+    ) -> np.ndarray:
+        """Trích xuất vector 512 chiều theo batch (tối ưu tốc độ GPU/CPU)."""
+        if not images:
+            return np.zeros((0, settings.VECTOR_DIMENSION), dtype=np.float32)
+
+        rgb_images = [img.convert("RGB") if img.mode != "RGB" else img for img in images]
+        all_vecs: List[np.ndarray] = []
+
+        with torch.inference_mode(), self._autocast_ctx():
+            for start in range(0, len(rgb_images), batch_size):
+                chunk = rgb_images[start:start + batch_size]
+                inputs = self.processor(images=chunk, return_tensors="pt")
+                inputs = {k: v.to(self.device) for k, v in inputs.items()}
+                out = self.model.get_image_features(**inputs)
+                feat = out.pooler_output if hasattr(out, "pooler_output") else out
+                feat = feat.float()
+                feat = feat / feat.norm(p=2, dim=-1, keepdim=True)
+
+                if use_tta:
+                    crops = []
+                    for img in chunk:
+                        w, h = img.size
+                        crop_ratio = 0.86
+                        dx, dy = int(w * (1.0 - crop_ratio) / 2), int(h * (1.0 - crop_ratio) / 2)
+                        if min(w, h) >= 64 and w - 2 * dx >= 32 and h - 2 * dy >= 32:
+                            crops.append(img.crop((dx, dy, w - dx, h - dy)))
+                        else:
+                            crops.append(img)
+                    crop_inputs = self.processor(images=crops, return_tensors="pt")
+                    crop_inputs = {k: v.to(self.device) for k, v in crop_inputs.items()}
+                    crop_out = self.model.get_image_features(**crop_inputs)
+                    crop_feat = crop_out.pooler_output if hasattr(crop_out, "pooler_output") else crop_out
+                    crop_feat = crop_feat.float()
+                    crop_feat = crop_feat / crop_feat.norm(p=2, dim=-1, keepdim=True)
+                    feat = 0.65 * feat + 0.35 * crop_feat
+                    feat = feat / feat.norm(p=2, dim=-1, keepdim=True)
+
+                all_vecs.append(feat.cpu().numpy().astype(np.float32))
+
+        mat = np.vstack(all_vecs)
+        return self._apply_projection_batch(mat, self.kd_img_proj)
+
+    def _download_single_url(self, idx_url: Tuple[int, str]) -> Tuple[int, str, Optional[Image.Image], Optional[str]]:
+        idx, url = idx_url
+        try:
+            img = self.load_image_from_url(url)
+            return idx, url, img, None
+        except Exception as e:
+            return idx, url, None, str(e)
+
+    def embed_image_urls_batch(
+        self,
+        urls: List[str],
+        batch_size: int = 32,
+        max_workers: int = 16,
+        use_tta: bool = False
+    ) -> List[Dict]:
+        """Tải ảnh đa luồng từ danh sách URL và mã hóa theo batch."""
+        if not urls:
+            return []
+
+        workers = min(max_workers, max(1, len(urls)))
+        results: List[Optional[Dict]] = [None] * len(urls)
+        ok_indices: List[int] = []
+        ok_images: List[Image.Image] = []
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            for idx, url, img, err in executor.map(self._download_single_url, enumerate(urls)):
+                if img is not None:
+                    ok_indices.append(idx)
+                    ok_images.append(img)
+                else:
+                    results[idx] = {
+                        "imageUrl": url,
+                        "success": False,
+                        "embedding": None,
+                        "error": err or "Không thể tải ảnh",
+                    }
+
+        if ok_images:
+            vectors = self.encode_images_batch(ok_images, batch_size=batch_size, use_tta=use_tta)
+            for idx, vec in zip(ok_indices, vectors):
+                results[idx] = {
+                    "imageUrl": urls[idx],
+                    "success": True,
+                    "embedding": vec.tolist(),
+                    "error": None,
+                }
+
+        return [r for r in results if r is not None]
+
     def load_image_from_bytes(self, data: bytes) -> Image.Image:
         """Chuyển đổi dữ liệu nhị phân (bytes) thành đối tượng PIL Image."""
         return Image.open(io.BytesIO(data))
 
     def load_image_from_url(self, url: str) -> Image.Image:
-        """Tải hình ảnh từ đường dẫn URL."""
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        }
+        """Tải hình ảnh từ đường dẫn URL bằng session pool."""
         target_url = url.strip()
         if target_url.startswith("http://assets.myntassets.com"):
             target_url = target_url.replace("http://assets.myntassets.com", "https://assets.myntassets.com")
-        resp = requests.get(target_url, headers=headers, timeout=15)
+        resp = self._http_session.get(target_url, timeout=15)
         resp.raise_for_status()
-        return Image.open(io.BytesIO(resp.content))
+        img = Image.open(io.BytesIO(resp.content))
+        img.load()
+        return img
 
     def sync_catalog(self, products: List[ProductItem]) -> int:
         """Đồng bộ và tính toán vector cho toàn bộ danh mục sản phẩm."""

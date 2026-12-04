@@ -29,6 +29,19 @@ def embed_text(text: str) -> list[float]:
     return vector.tolist()
 
 
+def embed_texts_batch(texts: list[str], batch_size: int = 128) -> list[list[float]]:
+    if not texts:
+        return []
+    model = get_embedding_model()
+    vectors = model.encode(
+        texts,
+        batch_size=batch_size,
+        normalize_embeddings=True,
+        show_progress_bar=False
+    )
+    return vectors.tolist()
+
+
 def get_vector_size() -> int:
     model = get_embedding_model()
     return model.get_sentence_embedding_dimension()

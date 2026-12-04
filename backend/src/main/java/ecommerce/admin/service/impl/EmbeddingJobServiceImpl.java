@@ -141,6 +141,8 @@ public class EmbeddingJobServiceImpl implements EmbeddingJobService {
     // BACKGROUND EXECUTION HELPERS
     // =========================================================
 
+    private static final int PRODUCT_BATCH_SIZE = 16;
+
     private void executeBatchSync(String jobId, List<Long> productIds, boolean onlyMissing) {
         JobProgressResponse job = jobStore.get(jobId);
         int processed = 0;
@@ -148,41 +150,55 @@ public class EmbeddingJobServiceImpl implements EmbeddingJobService {
         int failed = 0;
         int skipped = 0;
 
+        // Pre-load danh sách product đã sync trong 1 query duy nhất
+        Set<Long> alreadySyncedIds = onlyMissing
+                ? new HashSet<>(logRepo.findSyncedProductIds())
+                : Set.of();
+
+        List<Long> toSync = new ArrayList<>();
         for (Long pid : productIds) {
+            if (onlyMissing && alreadySyncedIds.contains(pid)) {
+                skipped++;
+                processed++;
+            } else {
+                toSync.add(pid);
+            }
+        }
+        updateJobProgress(job, processed, success, failed, skipped);
+
+        for (int start = 0; start < toSync.size(); start += PRODUCT_BATCH_SIZE) {
             if ("CANCELLED".equals(job.getStatus())) {
                 log.info("Batch sync job {} đã bị hủy bởi người dùng.", jobId);
                 return;
             }
-            job.setMessage(String.format("Đang xử lý sản phẩm #%d (%d/%d)...", pid, processed + 1, productIds.size()));
+            int end = Math.min(start + PRODUCT_BATCH_SIZE, toSync.size());
+            List<Long> chunk = toSync.subList(start, end);
+            job.setMessage(String.format(
+                    "Đang đồng bộ batch %d sản phẩm (%d/%d)...",
+                    chunk.size(), Math.min(processed + chunk.size(), productIds.size()), productIds.size()
+            ));
+
             try {
-                if (onlyMissing) {
-                    List<EmbeddingSyncLog> existing = logRepo.findByProductId(pid);
-                    boolean alreadySynced = existing.stream().anyMatch(l -> "SUCCESS".equals(l.getStatus()));
-                    if (alreadySynced) {
-                        skipped++;
-                        processed++;
-                        updateJobProgress(job, processed, success, failed, skipped);
-                        continue;
+                Map<Long, Map<String, Object>> batchRes = syncService.syncProductsBatch(chunk);
+                for (Long pid : chunk) {
+                    Map<String, Object> syncRes = batchRes.getOrDefault(pid, Map.of());
+                    int okImages = ((Number) syncRes.getOrDefault("successImages", 0)).intValue();
+                    int failImages = ((Number) syncRes.getOrDefault("failedImages", 0)).intValue();
+                    if (failImages == 0 && okImages > 0) {
+                        success++;
+                    } else if (failImages > 0) {
+                        failed++;
+                    } else {
+                        skipped++; // ví dụ NO_IMAGE
                     }
-                }
-
-                Map<String, Object> syncRes = syncService.syncProduct(pid);
-                int okImages = (int) syncRes.getOrDefault("successImages", 0);
-                int failImages = (int) syncRes.getOrDefault("failedImages", 0);
-
-                if (failImages == 0 && okImages > 0) {
-                    success++;
-                } else if (failImages > 0) {
-                    failed++;
-                } else {
-                    skipped++; // ví dụ NO_IMAGE
+                    processed++;
                 }
             } catch (Exception e) {
-                log.error("Lỗi khi batch sync product id={}: {}", pid, e.getMessage());
-                failed++;
+                log.error("Lỗi khi batch sync chunk {}..{}: {}", start, end, e.getMessage());
+                failed += chunk.size();
+                processed += chunk.size();
             }
 
-            processed++;
             updateJobProgress(job, processed, success, failed, skipped);
         }
 

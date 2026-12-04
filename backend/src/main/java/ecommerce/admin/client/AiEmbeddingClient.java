@@ -19,13 +19,18 @@ import java.util.Map;
 @Component
 public class AiEmbeddingClient {
 
+    public record BatchEmbedResult(String imageUrl, boolean success, List<Double> embedding, String error) {}
+
     private final RestClient rest;
     private final int expectedDimension;
 
     public AiEmbeddingClient(@Value("${ai.service.url}") String baseUrl,
                              @Value("${qdrant.vector-size}") int expectedDimension) {
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(15_000);
+        factory.setReadTimeout(180_000);
         this.rest = RestClient.builder()
-                .requestFactory(new org.springframework.http.client.SimpleClientHttpRequestFactory())
+                .requestFactory(factory)
                 .baseUrl(baseUrl)
                 .build();
         this.expectedDimension = expectedDimension;
@@ -37,6 +42,44 @@ public class AiEmbeddingClient {
                 .body(Map.of("imageUrl", imageUrl))
                 .retrieve().body(Map.class);
         return extractEmbedding(res);
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<BatchEmbedResult> embedImageUrlsBatch(List<String> imageUrls, int batchSize, int maxWorkers, boolean useTta) {
+        if (imageUrls == null || imageUrls.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> body = Map.of(
+                "imageUrls", imageUrls,
+                "batchSize", batchSize,
+                "maxWorkers", maxWorkers,
+                "useTta", useTta
+        );
+        Map<String, Object> res = rest.post().uri("/embed/image-urls-batch")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve().body(Map.class);
+        if (res == null || !(res.get("results") instanceof List<?> rawList)) {
+            throw new IllegalStateException("AI service khong tra ve truong 'results' cho batch embed");
+        }
+        List<BatchEmbedResult> out = new java.util.ArrayList<>(rawList.size());
+        for (Object itemObj : rawList) {
+            Map<String, Object> item = (Map<String, Object>) itemObj;
+            String url = (String) item.get("imageUrl");
+            boolean ok = Boolean.TRUE.equals(item.get("success"));
+            String err = (String) item.get("error");
+            List<Double> vec = null;
+            if (ok && item.get("embedding") instanceof List<?> rawVec) {
+                vec = ((List<Number>) rawVec).stream().map(Number::doubleValue).toList();
+                if (vec.size() != expectedDimension) {
+                    ok = false;
+                    err = "So chieu vector sai: nhan " + vec.size() + ", can " + expectedDimension;
+                    vec = null;
+                }
+            }
+            out.add(new BatchEmbedResult(url, ok, vec, err));
+        }
+        return out;
     }
 
     public List<Double> embedText(String text) {

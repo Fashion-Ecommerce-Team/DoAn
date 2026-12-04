@@ -6,6 +6,9 @@ from app.fashionclip.schemas import (
     TextEmbedResponse,
     ImageUrlEmbedRequest,
     ImageEmbedResponse,
+    ImageUrlBatchEmbedRequest,
+    ImageUrlBatchItemResult,
+    ImageUrlBatchEmbedResponse,
     SyncCatalogRequest,
     SyncCatalogResponse,
     SearchResponse
@@ -73,6 +76,40 @@ async def embed_image_url(
     except Exception as e:
         logger.error(f"Lỗi khi tải ảnh từ URL ({request.imageUrl}): {e}")
         raise HTTPException(status_code=400, detail=f"Không thể tải hình ảnh từ URL: {str(e)}")
+
+@router.post("/embed/image-urls-batch", response_model=ImageUrlBatchEmbedResponse, summary="Tải ảnh đa luồng và tạo vector theo batch")
+def embed_image_urls_batch(
+    request: ImageUrlBatchEmbedRequest,
+    model: FashionClipModel = Depends(get_fashion_clip_model)
+):
+    """Tải song song danh sách URL ảnh và mã hóa theo batch bằng Fashion-CLIP."""
+    if not request.imageUrls:
+        return ImageUrlBatchEmbedResponse(
+            success=True,
+            dimension=settings.VECTOR_DIMENSION,
+            total=0,
+            succeeded=0,
+            failed=0,
+            results=[]
+        )
+
+    raw_results = model.embed_image_urls_batch(
+        urls=request.imageUrls,
+        batch_size=request.batchSize,
+        max_workers=request.maxWorkers,
+        use_tta=request.useTta
+    )
+    items = [ImageUrlBatchItemResult(**r) for r in raw_results]
+    succeeded = sum(1 for item in items if item.success)
+    failed = len(items) - succeeded
+    return ImageUrlBatchEmbedResponse(
+        success=True,
+        dimension=settings.VECTOR_DIMENSION,
+        total=len(items),
+        succeeded=succeeded,
+        failed=failed,
+        results=items
+    )
 
 # ==========================================
 # 2. CATALOG & SEARCH ENDPOINTS (Tương tác với E-Commerce Backend)

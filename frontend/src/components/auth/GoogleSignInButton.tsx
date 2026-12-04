@@ -150,7 +150,7 @@ export default function GoogleSignInButton({
     googleId.renderButton(container, {
       theme: 'outline',
       size: 'large',
-      text: 'continue_with',
+      text: 'signin_with',
       shape: 'rectangular',
       width,
       locale: 'vi',

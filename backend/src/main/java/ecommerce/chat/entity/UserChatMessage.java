@@ -18,16 +18,16 @@ public class UserChatMessage {
     @Column(name = "role")
     private String role;
 
-    @Column(name = "content", columnDefinition = "TEXT")
+    @Column(name = "content", columnDefinition = "LONGTEXT")
     private String content;
 
-    @Column(name = "metadata")
+    @Column(name = "metadata", columnDefinition = "TEXT")
     private String metadata;
 
     @Column(name = "tokens_used")
     private Integer tokensUsed = 0;
 
-    @Column(name = "tool_calls_json")
+    @Column(name = "tool_calls_json", columnDefinition = "TEXT")
     private String toolCallsJson;
 
     @Column(name = "created_at", insertable = false, updatable = false)
