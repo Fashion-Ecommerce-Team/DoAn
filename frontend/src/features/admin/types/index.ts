@@ -1,3 +1,4 @@
+export * from './adminBanner.type';
 export * from './adminBrand.type';
 export * from './adminCategory.type';
 export * from './adminCoupon.type';

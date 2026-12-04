@@ -1,4 +1,5 @@
 // Re-export all individual APIs for direct import
+export * from './adminBanner.api';
 export * from './adminBrand.api';
 export * from './adminCategory.api';
 export * from './adminCoupon.api';
@@ -14,6 +15,7 @@ export * from './adminEmbedding.api';
 export * from './adminPolicy.api';
 
 // Namespaced API objects to avoid any name collision with client/shop APIs
+import * as bannerApi from './adminBanner.api';
 import * as brandApi from './adminBrand.api';
 import * as categoryApi from './adminCategory.api';
 import * as couponApi from './adminCoupon.api';
@@ -28,6 +30,7 @@ import * as roleApi from './adminRole.api';
 import * as embeddingApi from './adminEmbedding.api';
 import * as policyApi from './adminPolicy.api';
 
+export const adminBannerApi = bannerApi;
 export const adminBrandApi = brandApi;
 export const adminCategoryApi = categoryApi;
 export const adminCouponApi = couponApi;
