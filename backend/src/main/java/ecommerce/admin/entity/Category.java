@@ -24,6 +24,7 @@ public class Category {
     private String name;
     private String slug;
     private String description;
+    @Column(name = "icon", length = 500)
     private String icon;
     private String status;
     @CreatedDate

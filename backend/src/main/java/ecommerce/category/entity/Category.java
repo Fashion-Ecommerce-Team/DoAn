@@ -27,7 +27,7 @@ public class Category {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "icon", length = 100)
+    @Column(name = "icon", length = 500)
     private String icon;
 
     public String getImageUrl() {

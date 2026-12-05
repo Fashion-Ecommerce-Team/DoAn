@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -14,13 +14,17 @@ import {
   ShieldCheck,
   ShoppingBag,
   Bell,
-  CheckCheck
+  CheckCheck,
+  ChevronDown,
+  Tag
 } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '@/store';
 import { logout, isAdminRole } from '@/features/auth/authSlice';
 import { toast } from 'sonner';
 import { wishlistApi } from '@/features/shop/services/wishlist.api';
+import { productApi } from '@/features/shop/services/product.api';
+import { Brand } from '@/features/shop/types/product.types';
 import {
   notificationApi,
   NotificationItem,
@@ -42,6 +46,11 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
 
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileBrandsOpen, setMobileBrandsOpen] = useState(false);
+  const [brandDropdownOpen, setBrandDropdownOpen] = useState(false);
+  const [brands, setBrands] = useState<Brand[]>([]);
+  const [brandQuery, setBrandQuery] = useState('');
+  const brandDropdownRef = useRef<HTMLDivElement>(null);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [liveWishlistCount, setLiveWishlistCount] = useState(wishlistCount);
@@ -49,6 +58,45 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
   const [liveUnreadNotifCount, setLiveUnreadNotifCount] = useState(0);
   const [recentNotifications, setRecentNotifications] = useState<NotificationItem[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
+
+  // Tải danh sách thương hiệu từ DB cho menu Thương hiệu
+  useEffect(() => {
+    let active = true;
+    productApi
+      .getBrands()
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setBrands(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Đóng dropdown thương hiệu khi click ra ngoài hoặc bấm Escape
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        brandDropdownRef.current &&
+        !brandDropdownRef.current.contains(event.target as Node)
+      ) {
+        setBrandDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setBrandDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   // Sync real-time wishlist count theo trạng thái đăng nhập
   useEffect(() => {
@@ -178,6 +226,8 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
   // Close menus on route change
   useEffect(() => {
     setMobileMenuOpen(false);
+    setMobileBrandsOpen(false);
+    setBrandDropdownOpen(false);
     setUserDropdownOpen(false);
     setNotifDropdownOpen(false);
   }, [pathname]);
@@ -190,11 +240,15 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
 
   // Menu trái sang tiếng Việt
   const leftNavLinks = [
+    { label: 'TRANG CHỦ', href: '/' },
     { label: 'CỬA HÀNG', href: '/products' },
-    { label: 'ÁO THUN', href: '/products?category=ao-thun-polo' },
-    { label: 'ÁO KHOÁC', href: '/products?category=ao-khoac-hoodie' },
-    { label: 'BỘ SƯU TẬP', href: '/#lookbook' },
   ];
+
+  // Lọc danh sách thương hiệu trong dropdown
+  const normalizedBrandQuery = brandQuery.trim().toLowerCase();
+  const filteredBrands = normalizedBrandQuery
+    ? brands.filter((b) => b.name.toLowerCase().includes(normalizedBrandQuery))
+    : brands;
 
   // Menu phải sang tiếng Việt
   const rightNavLinks = [
@@ -237,6 +291,106 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
                   </Link>
                 );
               })}
+
+              {/* Thương hiệu Dropdown */}
+              <div
+                ref={brandDropdownRef}
+                className="relative"
+                onMouseEnter={() => setBrandDropdownOpen(true)}
+                onMouseLeave={() => setBrandDropdownOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setBrandDropdownOpen((prev) => !prev)}
+                  aria-expanded={brandDropdownOpen}
+                  aria-haspopup="menu"
+                  className={`inline-flex items-center gap-1 text-[12px] font-semibold tracking-wider uppercase transition-colors hover:text-black cursor-pointer py-2 ${
+                    brandDropdownOpen ? 'text-black font-bold' : 'text-neutral-700'
+                  }`}
+                >
+                  <span>THƯƠNG HIỆU</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform duration-150 ${
+                      brandDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {brandDropdownOpen && (
+                  <div className="absolute left-0 top-full pt-1 z-50">
+                    <div className="w-[420px] bg-white rounded-sm shadow-xl border border-neutral-200 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+                      <div className="px-4 py-3 border-b border-neutral-100 flex items-center justify-between gap-2 bg-neutral-50/70">
+                        <div className="flex items-center gap-1.5">
+                          <Tag size={13} className="text-neutral-700" />
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-900">
+                            Thương hiệu ({brands.length})
+                          </span>
+                        </div>
+                        {brands.length > 8 && (
+                          <input
+                            type="text"
+                            value={brandQuery}
+                            onChange={(e) => setBrandQuery(e.target.value)}
+                            placeholder="Tìm thương hiệu..."
+                            className="w-40 px-2.5 py-1 text-[11px] bg-white text-neutral-900 placeholder:text-neutral-400 border border-neutral-200 rounded-xs focus:outline-none focus:border-black"
+                          />
+                        )}
+                      </div>
+
+                      <div className="p-2 max-h-72 overflow-y-auto">
+                        {filteredBrands.length > 0 ? (
+                          <div className="grid grid-cols-2 gap-1">
+                            {filteredBrands.map((brand) => {
+                              const targetSlug = brand.slug || String(brand.id);
+                              return (
+                                <Link
+                                  key={brand.id}
+                                  href={`/products?brand=${encodeURIComponent(targetSlug)}`}
+                                  onClick={() => {
+                                    setBrandDropdownOpen(false);
+                                    setBrandQuery('');
+                                  }}
+                                  className="flex items-center gap-2.5 px-3 py-2 rounded-xs text-xs font-semibold text-neutral-700 hover:bg-neutral-100 hover:text-black transition-colors"
+                                >
+                                  {brand.logoUrl ? (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                    <img
+                                      src={brand.logoUrl}
+                                      alt={brand.name}
+                                      className="w-6 h-6 rounded-xs object-contain bg-white border border-neutral-200 p-0.5 shrink-0"
+                                    />
+                                  ) : (
+                                    <span className="w-6 h-6 rounded-xs bg-neutral-100 border border-neutral-200 text-[10px] font-black text-neutral-700 flex items-center justify-center shrink-0 uppercase">
+                                      {brand.name.slice(0, 1)}
+                                    </span>
+                                  )}
+                                  <span className="truncate">{brand.name}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="py-6 text-center text-xs text-neutral-400">
+                            Không tìm thấy thương hiệu phù hợp
+                          </p>
+                        )}
+                      </div>
+
+                      <Link
+                        href="/products"
+                        onClick={() => {
+                          setBrandDropdownOpen(false);
+                          setBrandQuery('');
+                        }}
+                        className="block py-2.5 text-center text-[11px] font-bold uppercase tracking-wider text-neutral-800 bg-neutral-50 hover:bg-neutral-100 border-t border-neutral-100 transition-colors"
+                      >
+                        Xem tất cả sản phẩm →
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
             </nav>
           </div>
 
@@ -592,7 +746,51 @@ export default function ShopNavbar({ onOpenSearch, wishlistCount = 0 }: ShopNavb
 
               {/* Navigation links */}
               <div className="space-y-1 pt-2">
-                {[...leftNavLinks, ...rightNavLinks].map((item) => (
+                {leftNavLinks.map((item) => (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className="block py-3 text-xs font-bold uppercase tracking-wider text-neutral-800 border-b border-neutral-100 hover:text-black hover:pl-1 transition-all"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+
+                {/* Mobile Brands Accordion */}
+                <div className="border-b border-neutral-100">
+                  <button
+                    type="button"
+                    onClick={() => setMobileBrandsOpen((prev) => !prev)}
+                    className="w-full py-3 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-neutral-800 hover:text-black cursor-pointer"
+                  >
+                    <span>THƯƠNG HIỆU</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-150 ${
+                        mobileBrandsOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {mobileBrandsOpen && (
+                    <div className="pb-3 pl-2 grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto">
+                      {brands.map((brand) => {
+                        const targetSlug = brand.slug || String(brand.id);
+                        return (
+                          <Link
+                            key={brand.id}
+                            href={`/products?brand=${encodeURIComponent(targetSlug)}`}
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="py-1.5 px-2 text-xs font-medium text-neutral-600 hover:text-black hover:bg-neutral-100 rounded-xs truncate"
+                          >
+                            {brand.name}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {rightNavLinks.map((item) => (
                   <Link
                     key={item.label}
                     href={item.href}

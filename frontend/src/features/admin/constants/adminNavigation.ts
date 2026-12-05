@@ -13,6 +13,7 @@ import {
   BookOpen,
   Image as ImageIcon,
   Bell,
+  Mail,
   LucideIcon,
 } from 'lucide-react';
 
@@ -55,6 +56,7 @@ export const ADMIN_NAVIGATION: AdminNavGroup[] = [
     items: [
       { name: 'Quản lý Banner', href: '/admin/banners', icon: ImageIcon },
       { name: 'Thông báo người dùng', href: '/admin/notifications', icon: Bell },
+      { name: 'Liên hệ khách hàng', href: '/admin/contacts', icon: Mail },
       { name: 'Mã giảm giá', href: '/admin/coupons', icon: TicketPercent },
       { name: 'Đánh giá sản phẩm', href: '/admin/reviews', icon: Star },
     ],

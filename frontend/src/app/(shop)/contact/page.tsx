@@ -1,24 +1,66 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
+import { RootState } from '@/store';
+import { contactApi } from '@/features/shop/services/contact.api';
 import { MapPin, Phone, Mail, Clock, Send } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function ContactPage() {
+  const { user } = useSelector((state: RootState) => state.auth);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (user?.fullName && !name) {
+      setName(user.fullName);
+    }
+    if (user?.email && !email) {
+      setEmail(user.email);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.fullName, user?.email]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !message.trim()) {
       toast.error('Vui lòng điền đầy đủ thông tin liên hệ!');
       return;
     }
-    toast.success('Đã gửi tin nhắn thành công! Đội ngũ CSKH SEEME sẽ phản hồi sớm nhất.');
-    setName('');
-    setEmail('');
-    setMessage('');
+
+    setSubmitting(true);
+    try {
+      const res = await contactApi.submitContact({
+        fullName: name.trim(),
+        email: email.trim(),
+        message: message.trim(),
+      });
+      toast.success(res.message);
+      setMessage('');
+      if (!user) {
+        setName('');
+        setEmail('');
+      }
+    } catch (err: unknown) {
+      const apiErr = err as {
+        response?: { data?: { message?: string; data?: Record<string, string> } };
+      };
+      const fieldErrors = apiErr?.response?.data?.data;
+      const firstFieldError =
+        fieldErrors && typeof fieldErrors === 'object'
+          ? Object.values(fieldErrors)[0]
+          : undefined;
+      toast.error(
+        firstFieldError ||
+          apiErr?.response?.data?.message ||
+          'Không thể gửi tin nhắn liên hệ. Vui lòng thử lại sau!'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -116,9 +158,10 @@ export default function ContactPage() {
             </div>
             <button
               type="submit"
-              className="px-6 py-3 bg-black text-white hover:bg-neutral-800 text-xs font-black uppercase tracking-widest inline-flex items-center gap-2 cursor-pointer"
+              disabled={submitting}
+              className="px-6 py-3 bg-black text-white hover:bg-neutral-800 disabled:opacity-60 text-xs font-black uppercase tracking-widest inline-flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <Send size={14} /> Gửi Tin Nhắn
+              <Send size={14} /> {submitting ? 'Đang gửi...' : 'Gửi Tin Nhắn'}
             </button>
           </form>
         </div>

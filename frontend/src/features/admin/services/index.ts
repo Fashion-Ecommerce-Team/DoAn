@@ -13,6 +13,7 @@ export * from './adminUser.api';
 export * from './adminRole.api';
 export * from './adminEmbedding.api';
 export * from './adminPolicy.api';
+export * from './adminContact.api';
 
 // Namespaced API objects to avoid any name collision with client/shop APIs
 import * as bannerApi from './adminBanner.api';
@@ -29,6 +30,7 @@ import * as userApi from './adminUser.api';
 import * as roleApi from './adminRole.api';
 import * as embeddingApi from './adminEmbedding.api';
 import * as policyApi from './adminPolicy.api';
+import * as contactApi from './adminContact.api';
 
 export const adminBannerApi = bannerApi;
 export const adminBrandApi = brandApi;
@@ -44,3 +46,4 @@ export const adminUserApi = userApi;
 export const adminRoleApi = roleApi;
 export const adminEmbeddingApi = embeddingApi;
 export const adminPolicyApi = policyApi;
+export const adminContactApi = contactApi;

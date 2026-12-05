@@ -63,7 +63,11 @@ import {
 
 const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
-const POSITION_OPTIONS: { value: BannerPosition; label: string; badgeClass: string }[] = [
+// Cấu hình vị trí banner: hiện chỉ kích hoạt Trang chủ (HERO).
+// Khi cần mở rộng sau này, chỉ cần thêm 'SIDEBAR' hoặc 'FOOTER' vào ENABLED_POSITIONS.
+const ENABLED_POSITIONS: BannerPosition[] = ['HERO'];
+
+const ALL_POSITION_OPTIONS: { value: BannerPosition; label: string; badgeClass: string }[] = [
   {
     value: 'HERO',
     label: 'Trang chủ (Hero)',
@@ -81,10 +85,14 @@ const POSITION_OPTIONS: { value: BannerPosition; label: string; badgeClass: stri
   },
 ];
 
+const POSITION_OPTIONS = ALL_POSITION_OPTIONS.filter((item) =>
+  ENABLED_POSITIONS.includes(item.value)
+);
+
 function getPositionMeta(position?: string) {
   const normalized = (position || '').toUpperCase();
   return (
-    POSITION_OPTIONS.find((item) => item.value === normalized) || {
+    ALL_POSITION_OPTIONS.find((item) => item.value === normalized) || {
       value: normalized || 'HERO',
       label: normalized || '---',
       badgeClass: 'bg-slate-100 text-slate-700 border-slate-200/80',
@@ -357,25 +365,27 @@ export default function BannerPage() {
             className="w-full sm:max-w-md"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={position}
-              onValueChange={(v) => {
-                setPosition(v);
-                setPage(0);
-              }}
-            >
-              <SelectTrigger className="w-full sm:w-[180px] border-slate-300 text-xs font-semibold">
-                <SelectValue placeholder="Vị trí hiển thị" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Tất cả vị trí</SelectItem>
-                {POSITION_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {POSITION_OPTIONS.length > 1 && (
+              <Select
+                value={position}
+                onValueChange={(v) => {
+                  setPosition(v);
+                  setPage(0);
+                }}
+              >
+                <SelectTrigger className="w-full sm:w-[180px] border-slate-300 text-xs font-semibold">
+                  <SelectValue placeholder="Vị trí hiển thị" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Tất cả vị trí</SelectItem>
+                  {POSITION_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
 
             <Select
               value={status}
@@ -710,23 +720,32 @@ export default function BannerPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-bold text-slate-700">Vị trí hiển thị</Label>
-                <Select
-                  value={formData.position}
-                  onValueChange={(val) =>
-                    setFormData((prev) => ({ ...prev, position: val as BannerPosition }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Chọn vị trí" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {POSITION_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {POSITION_OPTIONS.length > 1 ? (
+                  <Select
+                    value={formData.position}
+                    onValueChange={(val) =>
+                      setFormData((prev) => ({ ...prev, position: val as BannerPosition }))
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn vị trí" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {POSITION_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <div className="flex h-10 w-full items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700">
+                    <span>{POSITION_OPTIONS[0]?.label || 'Trang chủ (Hero)'}</span>
+                    <span className="text-[11px] font-bold text-[#0077cc] bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded-full">
+                      Mặc định
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1.5">

@@ -75,7 +75,7 @@ CREATE TABLE categories (
     name VARCHAR(255) NOT NULL UNIQUE,
     slug VARCHAR(255) NOT NULL UNIQUE,
     description TEXT,
-    icon VARCHAR(100),
+    icon VARCHAR(500),
     status VARCHAR(50) DEFAULT 'ACTIVE',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -436,6 +436,27 @@ CREATE TABLE chat_messages (
 );
 
 
+-- BẢNG 24: contact_messages (Tin nhắn liên hệ từ khách hàng)
+CREATE TABLE IF NOT EXISTS contact_messages (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NULL,
+    full_name VARCHAR(150) NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    message TEXT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'NEW',
+    admin_reply TEXT NULL,
+    replied_by BIGINT NULL,
+    replied_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_contact_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_contact_replied_by FOREIGN KEY (replied_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_contact_status (status),
+    INDEX idx_contact_email (email),
+    INDEX idx_contact_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- ============================================================
 -- PHẦN BỔ SUNG: CÁC LỆNH MIGRATION CẬP NHẬT DATABASE HIỆN HỮU
 -- ============================================================
@@ -447,6 +468,8 @@ ALTER TABLE chat_messages MODIFY COLUMN metadata TEXT NULL;
 ALTER TABLE chat_messages MODIFY COLUMN tool_calls_json TEXT NULL;
 ALTER TABLE policy_documents MODIFY COLUMN file_url TEXT NULL;
 ALTER TABLE policy_chunks MODIFY COLUMN chunk_text LONGTEXT NOT NULL;
+-- Mở rộng cột icon của bảng categories để lưu URL ảnh Cloudinary
+ALTER TABLE categories MODIFY COLUMN icon VARCHAR(500);
 
 
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Flame } from 'lucide-react';
 import HeroBanner from '@/components/shop/home/HeroBanner';
@@ -9,22 +9,61 @@ import LookbookSection from '@/components/shop/home/LookbookSection';
 import ProductCard from '@/components/shop/product/ProductCard';
 import MultimodalSearchModal from '@/components/shop/search/MultimodalSearchModal';
 import { productApi } from '@/features/shop/services/product.api';
-import { ProductSummary } from '@/features/shop/types/product.types';
+import { Category, ProductSummary } from '@/features/shop/types/product.types';
 
 export default function ShopHomePage() {
-  const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [newArrivalProducts, setNewArrivalProducts] = useState<ProductSummary[]>([]);
+  const [bestSellerProducts, setBestSellerProducts] = useState<ProductSummary[]>([]);
+  const [featuredTabs, setFeaturedTabs] = useState<Category[]>([]);
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('ALL');
   const [isLoading, setIsLoading] = useState(true);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const tabCacheRef = useRef<Record<string, ProductSummary[]>>({});
 
+  // Tải 4 danh mục nổi bật từ DB để làm các tab lọc NEW ARRIVALS
   useEffect(() => {
     let isMounted = true;
-    productApi.getProducts({ page: 0, sizePerPage: 12 })
+    productApi
+      .getFeaturedCategories(4)
+      .then((list) => {
+        if (!isMounted || !list) return;
+        setFeaturedTabs(list.filter((c) => Boolean(c.slug)).slice(0, 4));
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Tải sản phẩm mới nhất trực tiếp theo tab đang chọn
+  useEffect(() => {
+    let isMounted = true;
+    const cached = tabCacheRef.current[activeCategoryFilter];
+    if (cached) {
+      setNewArrivalProducts(cached);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    productApi
+      .getProducts({
+        page: 0,
+        sizePerPage: 8,
+        sortBy: 'createdAt',
+        sortDir: 'desc',
+        categorySlug: activeCategoryFilter === 'ALL' ? undefined : activeCategoryFilter,
+      })
       .then((data) => {
-        if (isMounted) {
-          setProducts(data.content || []);
-          setIsLoading(false);
+        if (!isMounted) return;
+        const list = data.content || [];
+        tabCacheRef.current[activeCategoryFilter] = list;
+        setNewArrivalProducts(list);
+        if (activeCategoryFilter === 'ALL' && bestSellerProducts.length === 0) {
+          setBestSellerProducts(list.slice(0, 4));
         }
+        setIsLoading(false);
       })
       .catch(() => {
         if (isMounted) setIsLoading(false);
@@ -33,15 +72,21 @@ export default function ShopHomePage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCategoryFilter]);
 
-  const filteredProducts = products.filter((p) => {
-    if (activeCategoryFilter === 'ALL') return true;
-    if (activeCategoryFilter === 'TEES') return p.category?.slug?.includes('ao-thun') || p.name.includes('TEE');
-    if (activeCategoryFilter === 'HOODIE') return p.category?.slug?.includes('hoodie') || p.name.includes('HOODIE') || p.name.includes('SWEATSHIRT');
-    if (activeCategoryFilter === 'PANTS') return p.category?.slug?.includes('quan') || p.name.includes('PANTS') || p.name.includes('JEANS');
-    return true;
-  });
+  const categoryTabs = [
+    { label: 'TẤT CẢ', key: 'ALL' },
+    ...featuredTabs.map((cat) => ({
+      label: cat.name,
+      key: cat.slug || String(cat.id),
+    })),
+  ];
+
+  const viewAllHref =
+    activeCategoryFilter === 'ALL'
+      ? '/products'
+      : `/products?category=${encodeURIComponent(activeCategoryFilter)}`;
 
   return (
     <div className="flex flex-col w-full bg-white">
@@ -63,16 +108,12 @@ export default function ShopHomePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
-            {[
-              { label: 'TẤT CẢ', key: 'ALL' },
-              { label: 'ÁO THUN (TEES)', key: 'TEES' },
-              { label: 'HOODIE & JACKET', key: 'HOODIE' },
-              { label: 'QUẦN STREETWEAR', key: 'PANTS' },
-            ].map((tab) => (
+            {categoryTabs.map((tab) => (
               <button
                 key={tab.key}
+                type="button"
                 onClick={() => setActiveCategoryFilter(tab.key)}
-                className={`text-[11px] font-bold uppercase tracking-wider px-3.5 py-1.5 rounded-full transition-all ${activeCategoryFilter === tab.key
+                className={`text-[11px] font-bold uppercase tracking-wider px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${activeCategoryFilter === tab.key
                     ? 'bg-black text-white shadow-xs'
                     : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
                   }`}
@@ -93,9 +134,9 @@ export default function ShopHomePage() {
               </div>
             ))}
           </div>
-        ) : filteredProducts.length > 0 ? (
+        ) : newArrivalProducts.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {filteredProducts.slice(0, 8).map((product) => (
+            {newArrivalProducts.slice(0, 8).map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>
@@ -107,7 +148,7 @@ export default function ShopHomePage() {
 
         <div className="mt-12 text-center">
           <Link
-            href="/products"
+            href={viewAllHref}
             className="inline-flex items-center justify-center gap-2 px-8 py-3.5 bg-black text-white hover:bg-neutral-800 text-xs font-black uppercase tracking-widest transition-all rounded-xs shadow-md group"
           >
             XEM TẤT CẢ SẢN PHẨM MỚI
@@ -144,7 +185,7 @@ export default function ShopHomePage() {
 
         {/* Best Sellers Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-          {products.slice(0, 4).map((product) => (
+          {(bestSellerProducts.length > 0 ? bestSellerProducts : newArrivalProducts.slice(0, 4)).map((product) => (
             <ProductCard key={`best-${product.id}`} product={product} />
           ))}
         </div>

@@ -23,16 +23,22 @@ const CATEGORY_IMAGES: Record<string, string> = {
   'vay-dam': 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=800&q=80',
 };
 
-const FEATURED_SLUGS = [
-  'ao-thun-polo',
-  'ao-khoac-hoodie',
-  'giay-sneaker-the-thao',
-  'tui-xach-vi',
-  'quan-jeans-kaki',
-  'phu-kien-thoi-trang',
-];
-
 const DEFAULT_IMG = 'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=800&q=80';
+
+function isImageUrl(value?: string | null): value is string {
+  if (!value) return false;
+  return /^(https?:\/\/|\/|data:image\/)/i.test(value.trim());
+}
+
+function getFallbackCategoryImage(slug?: string): string {
+  return (slug && CATEGORY_IMAGES[slug]) || DEFAULT_IMG;
+}
+
+function resolveCategoryImage(cat: Category): string {
+  if (isImageUrl(cat.icon)) return cat.icon.trim();
+  if (isImageUrl(cat.imageUrl)) return cat.imageUrl.trim();
+  return getFallbackCategoryImage(cat.slug);
+}
 
 export default function CategoryShowcase() {
   const [categories, setCategories] = useState<Category[]>([]);
@@ -40,14 +46,10 @@ export default function CategoryShowcase() {
   useEffect(() => {
     let active = true;
     productApi
-      .getCategories()
+      .getFeaturedCategories(6)
       .then((list) => {
         if (!active || !list || list.length === 0) return;
-        const featured = FEATURED_SLUGS
-          .map((slug) => list.find((c) => c.slug === slug))
-          .filter((c): c is Category => Boolean(c));
-        const rest = list.filter((c) => !featured.some((f) => f.id === c.id));
-        setCategories([...featured, ...rest].slice(0, 6));
+        setCategories(list.slice(0, 6));
       })
       .catch(() => {});
     return () => {
@@ -80,7 +82,8 @@ export default function CategoryShowcase() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           {categories.map((cat) => {
-            const img = (cat.slug && CATEGORY_IMAGES[cat.slug]) || DEFAULT_IMG;
+            const fallbackImg = getFallbackCategoryImage(cat.slug);
+            const img = resolveCategoryImage(cat);
             return (
               <Link
                 key={cat.id}
@@ -91,6 +94,11 @@ export default function CategoryShowcase() {
                 <img
                   src={img}
                   alt={cat.name}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== fallbackImg) {
+                      e.currentTarget.src = fallbackImg;
+                    }
+                  }}
                   className="w-full h-full object-cover object-center filter brightness-[0.75] group-hover:brightness-[0.6] group-hover:scale-105 transition-all duration-500"
                 />
 

@@ -12,3 +12,4 @@ export * from './adminRole.type';
 export * from './adminResponse.type';
 export * from './adminEmbedding.type';
 export * from './adminPolicy.type';
+export * from './adminContact.type';

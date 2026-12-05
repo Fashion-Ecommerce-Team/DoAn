@@ -200,8 +200,14 @@ export const productApi = {
   // Lấy danh sách sản phẩm (có lọc, phân trang)
   async getProducts(params?: ProductFilterParams): Promise<PageResponse<ProductSummary>> {
     try {
+      const apiParams = params
+        ? {
+            ...params,
+            size: params.sizePerPage ?? undefined,
+          }
+        : undefined;
       const response = await apiClient.get<ApiResponse<PageResponse<ProductSummary>>>('/products', {
-        params,
+        params: apiParams,
       });
       if (response.data?.data) {
         return response.data.data;
@@ -212,6 +218,14 @@ export const productApi = {
 
     // Lọc dữ liệu Mock chuẩn xác khi backend không phản hồi hoặc đang dùng mock
     let filtered = [...MOCK_SEEME_PRODUCTS];
+
+    if (params?.name) {
+      const tokens = params.name.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      filtered = filtered.filter((p) => {
+        const target = `${p.name} ${p.slug}`.toLowerCase();
+        return tokens.every((t) => target.includes(t));
+      });
+    }
 
     if (params?.keyword) {
       const kw = params.keyword.toLowerCase().trim();
@@ -347,6 +361,22 @@ Phom dáng rộng rãi chuẩn phong cách thời trang đường phố đương
       console.warn('API /categories failed, using mock', e);
     }
     return MOCK_CATEGORIES;
+  },
+
+  // Lấy danh mục nổi bật (sắp xếp theo lượt bán, lượt xem, số lượng sản phẩm)
+  async getFeaturedCategories(limit: number = 6): Promise<Category[]> {
+    try {
+      const response = await apiClient.get<ApiResponse<Category[]>>('/categories/featured', {
+        params: { limit },
+      });
+      if (response.data?.data && response.data.data.length > 0) {
+        return response.data.data;
+      }
+    } catch (e) {
+      console.warn('API /categories/featured failed, falling back to /categories', e);
+    }
+    const all = await this.getCategories();
+    return all.slice(0, limit);
   },
 
   // Lấy thương hiệu

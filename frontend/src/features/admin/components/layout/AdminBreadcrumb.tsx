@@ -13,6 +13,7 @@ const ROUTE_LABELS: Record<string, string> = {
   brands: 'Thương hiệu',
   banners: 'Quản lý Banner',
   notifications: 'Thông báo người dùng',
+  contacts: 'Liên hệ khách hàng',
   coupons: 'Mã giảm giá',
   users: 'Khách hàng',
   roles: 'Vai trò & Phân quyền',

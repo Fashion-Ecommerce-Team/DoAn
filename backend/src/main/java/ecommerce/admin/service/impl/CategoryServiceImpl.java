@@ -57,6 +57,7 @@ public class CategoryServiceImpl implements CategoryService {
         if (request.getName() != null) {
             entity.setName(formatName(request.getName().trim()));
         }
+        entity.setIcon(normalizeOptional(request.getIcon()));
         entity.setSlug(generateSlug(request.getName().trim()));
         entity.setStatus("ACTIVE"); // Default status
         return mapToResponse(repository.save(entity));
@@ -73,6 +74,7 @@ public class CategoryServiceImpl implements CategoryService {
         if (request.getName() != null) {
             entity.setName(formatName(request.getName().trim()));
         }
+        entity.setIcon(normalizeOptional(request.getIcon()));
         entity.setSlug(generateSlug(request.getName().trim()));
         entity.setUpdatedAt(java.time.LocalDateTime.now());
         Category saved = repository.save(entity);
@@ -120,6 +122,13 @@ public class CategoryServiceImpl implements CategoryService {
                 .replaceAll("^-|-$", "");
 
         return slug;
+    }
+
+    private String normalizeOptional(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
     }
 
     private String formatName(String name) {

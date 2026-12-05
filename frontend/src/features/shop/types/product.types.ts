@@ -3,6 +3,8 @@ export interface Category {
   name: string;
   slug?: string;
   description?: string;
+  icon?: string | null;
+  imageUrl?: string | null;
   status?: string;
 }
 
@@ -11,6 +13,7 @@ export interface Brand {
   name: string;
   slug?: string;
   description?: string;
+  logoUrl?: string | null;
   status?: string;
 }
 
@@ -60,6 +63,7 @@ export interface ProductDetail extends ProductSummary {
 
 export interface ProductFilterParams {
   keyword?: string;
+  name?: string;
   categoryId?: number;
   categorySlug?: string;
   brandId?: number;

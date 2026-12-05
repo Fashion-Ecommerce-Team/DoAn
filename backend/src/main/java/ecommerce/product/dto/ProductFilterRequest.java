@@ -14,8 +14,11 @@ import java.math.BigDecimal;
 @Builder
 public class ProductFilterRequest {
 
-    @Schema(description = "Từ khóa tìm kiếm theo tên hoặc mô tả", example = "Áo thun")
+    @Schema(description = "Từ khóa tìm kiếm theo tên hoặc mô tả (có hỗ trợ ngữ nghĩa)", example = "Áo thun")
     private String keyword;
+
+    @Schema(description = "Tìm kiếm thông thường theo tên sản phẩm (không dùng Fashion-CLIP)", example = "Nike")
+    private String name;
 
     @Schema(description = "ID danh mục sản phẩm", example = "1")
     private Long categoryId;

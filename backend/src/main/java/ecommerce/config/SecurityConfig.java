@@ -76,7 +76,8 @@ public class SecurityConfig {
                         // Product search
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/v1/products/search/**"
+                                "/api/v1/products/search/**",
+                                "/api/v1/contacts"
                         ).permitAll()
 
                         // Payment webhook callback (xác thực bằng X-Payment-Callback-Secret trong PaymentController)

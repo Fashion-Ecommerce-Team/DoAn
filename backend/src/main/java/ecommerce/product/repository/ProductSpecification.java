@@ -7,6 +7,7 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -21,6 +22,26 @@ public class ProductSpecification {
         return filter(filter, false);
     }
 
+    private static String normalizeNoAccent(String input) {
+        if (input == null) {
+            return "";
+        }
+        String normalized = Normalizer.normalize(input, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT)
+                .trim();
+        return normalized.replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    private static String escapeLike(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
     private static Specification<Product> filter(ProductFilterRequest filter, boolean includeKeyword) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -30,6 +51,28 @@ public class ProductSpecification {
                     : "ACTIVE";
             predicates.add(cb.equal(root.get("status"), status));
             predicates.add(cb.isNull(root.get("deletedAt")));
+
+            // Tìm kiếm thông thường theo tên sản phẩm (SQL thuần, không dùng Fashion-CLIP):
+            // Tách theo từng từ (AND) và hỗ trợ gõ không dấu (khớp cả name lẫn slug)
+            if (filter.getName() != null && !filter.getName().isBlank()) {
+                String[] rawTokens = filter.getName().trim().split("\\s+");
+                for (String rawToken : rawTokens) {
+                    if (rawToken.isBlank()) {
+                        continue;
+                    }
+                    String lowerToken = escapeLike(rawToken.toLowerCase(Locale.ROOT));
+                    String slugToken = normalizeNoAccent(rawToken).replaceAll("\\s+", "-");
+
+                    Predicate matchName = cb.like(cb.lower(root.get("name")), "%" + lowerToken + "%", '\\');
+                    if (!slugToken.isBlank()) {
+                        String escapedSlugToken = escapeLike(slugToken);
+                        Predicate matchSlug = cb.like(cb.lower(root.get("slug")), "%" + escapedSlugToken + "%", '\\');
+                        predicates.add(cb.or(matchName, matchSlug));
+                    } else {
+                        predicates.add(matchName);
+                    }
+                }
+            }
 
             if (includeKeyword && filter.getKeyword() != null && !filter.getKeyword().isBlank()) {
                 var catJoin = root.join("category", JoinType.LEFT);

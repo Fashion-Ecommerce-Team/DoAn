@@ -28,6 +28,17 @@ public class CategoryController {
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách danh mục thành công!", categories));
     }
 
+    @GetMapping("/featured")
+    @Operation(
+            summary = "Lấy danh sách danh mục nổi bật",
+            description = "Sắp xếp danh mục đang hoạt động theo tổng lượt bán, tổng lượt xem sản phẩm và số lượng sản phẩm"
+    )
+    public ResponseEntity<ApiResponse<List<CategoryResponse>>> getFeaturedCategories(
+            @RequestParam(defaultValue = "6") int limit) {
+        List<CategoryResponse> categories = categoryService.getFeaturedCategories(limit);
+        return ResponseEntity.ok(ApiResponse.success("Lấy danh sách danh mục nổi bật thành công!", categories));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Lấy chi tiết danh mục theo ID")
     public ResponseEntity<ApiResponse<CategoryResponse>> getCategoryById(@PathVariable Long id) {

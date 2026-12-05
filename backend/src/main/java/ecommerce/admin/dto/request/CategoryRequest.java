@@ -21,7 +21,7 @@ public class CategoryRequest {
     @Size(max = 2000, message = "Mô tả tối đa 2000 ký tự")
     private String description;
 
-    @Size(max = 255, message = "Icon tối đa 255 ký tự")
+    @Size(max = 500, message = "Ảnh / Icon tối đa 500 ký tự")
     private String icon;
 
     @Pattern(regexp = "ACTIVE|INACTIVE", message = "Trạng thái chỉ được là ACTIVE hoặc INACTIVE")

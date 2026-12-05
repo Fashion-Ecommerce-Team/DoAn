@@ -26,6 +26,14 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
+    public List<CategoryResponse> getFeaturedCategories(int limit) {
+        int safeLimit = (limit > 0 && limit <= 20) ? limit : 6;
+        return categoryRepository.findFeaturedCategories(safeLimit).stream()
+                .map(CategoryResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public CategoryResponse getCategoryById(Long id) {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id));
