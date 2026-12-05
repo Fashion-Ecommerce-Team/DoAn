@@ -92,6 +92,16 @@ public class FashionClipService {
         }
     }
 
+    private static final double IMAGE_SEARCH_SCORE_THRESHOLD = 0.74;
+    private static final double HYBRID_SEARCH_SCORE_THRESHOLD = 0.72;
+    private static final double TEXT_ONLY_SEARCH_SCORE_THRESHOLD = 0.22;
+
+    private record QdrantSearchOutcome(
+            List<AiServiceClient.AiSearchResultItem> items,
+            boolean executed,
+            boolean rejectedOutOfDomain
+    ) {}
+
     @Transactional
     public PageResponse<ProductSummaryResponse> searchByImage(
             MultipartFile file,
@@ -106,11 +116,12 @@ public class FashionClipService {
             throw new BadRequestException("Vui lòng tải lên file ảnh hoặc nhập đường dẫn ảnh (imageUrl)!");
         }
 
-        List<AiServiceClient.AiSearchResultItem> aiResults = searchQdrantByImage(bytes, filename, imageUrl, 120);
+        QdrantSearchOutcome outcome = searchQdrantByImage(bytes, filename, imageUrl, 120);
+        List<AiServiceClient.AiSearchResultItem> aiResults = outcome.items();
 
-        // Fallback về in-memory AI service nếu Qdrant chưa có dữ liệu
+        // Chỉ fallback về in-memory AI service khi Qdrant chưa thực thi được (KHÔNG fallback khi ảnh bị từ chối ngoài miền thời trang hoặc dưới ngưỡng)
         Set<Long> allowedIds = hasActiveFilters(filter) ? new HashSet<>(getFilteredProductIds(filter)) : null;
-        if (aiResults.isEmpty()) {
+        if (!outcome.executed() && !outcome.rejectedOutOfDomain()) {
             List<Long> candidateList = allowedIds != null ? new ArrayList<>(allowedIds) : Collections.emptyList();
             aiResults = aiServiceClient.searchByImage(bytes, filename, imageUrl, candidateList, 50);
         } else if (allowedIds != null) {
@@ -119,7 +130,7 @@ public class FashionClipService {
                     .toList();
         }
 
-        List<ProductSummaryResponse> content = mapAndRankProducts(aiResults, allowedIds);
+        List<ProductSummaryResponse> content = mapAndRankProducts(aiResults);
         PageResponse<ProductSummaryResponse> pagedResponse = paginateResults(content, filter);
 
         saveSearchLog(
@@ -154,10 +165,11 @@ public class FashionClipService {
 
         double weight = (imageWeight != null && imageWeight >= 0.0 && imageWeight <= 1.0) ? imageWeight : 0.7;
 
-        List<AiServiceClient.AiSearchResultItem> aiResults = searchQdrantHybrid(bytes, filename, imageUrl, keyword, weight, 120);
+        QdrantSearchOutcome outcome = searchQdrantHybrid(bytes, filename, imageUrl, keyword, weight, 120);
+        List<AiServiceClient.AiSearchResultItem> aiResults = outcome.items();
 
         Set<Long> allowedIds = hasActiveFilters(filter) ? new HashSet<>(getFilteredProductIds(filter)) : null;
-        if (aiResults.isEmpty()) {
+        if (!outcome.executed() && !outcome.rejectedOutOfDomain()) {
             List<Long> candidateList = allowedIds != null ? new ArrayList<>(allowedIds) : Collections.emptyList();
             aiResults = aiServiceClient.searchHybrid(bytes, filename, imageUrl, keyword, weight, candidateList, 50);
         } else if (allowedIds != null) {
@@ -166,7 +178,7 @@ public class FashionClipService {
                     .toList();
         }
 
-        List<ProductSummaryResponse> content = mapAndRankProducts(aiResults, allowedIds);
+        List<ProductSummaryResponse> content = mapAndRankProducts(aiResults);
         PageResponse<ProductSummaryResponse> pagedResponse = paginateResults(content, filter);
 
         saveSearchLog(
@@ -180,33 +192,54 @@ public class FashionClipService {
         return pagedResponse;
     }
 
-    private List<AiServiceClient.AiSearchResultItem> searchQdrantByImage(
+    private QdrantSearchOutcome searchQdrantByImage(
             byte[] bytes, String filename, String imageUrl, int limit) {
         if (aiEmbeddingClient == null || qdrantClient == null) {
-            return Collections.emptyList();
+            return new QdrantSearchOutcome(Collections.emptyList(), false, false);
         }
         try {
-            List<Double> vector = (bytes != null && bytes.length > 0)
-                    ? aiEmbeddingClient.embedImageFile(bytes, filename != null ? filename : "query.jpg")
-                    : aiEmbeddingClient.embedImageUrl(imageUrl.trim());
-            return toAiSearchItems(qdrantClient.searchProducts(vector, limit, 0.0));
+            AiEmbeddingClient.ImageEmbedResult embed = (bytes != null && bytes.length > 0)
+                    ? aiEmbeddingClient.embedImageFileWithMeta(bytes, filename != null ? filename : "query.jpg")
+                    : aiEmbeddingClient.embedImageUrlWithMeta(imageUrl.trim());
+            if (!embed.isFashion()) {
+                log.info("Từ chối ảnh tìm kiếm ngoài miền thời trang (fashion={}, nonFashion={})",
+                        embed.fashionScore(), embed.nonFashionScore());
+                return new QdrantSearchOutcome(Collections.emptyList(), true, true);
+            }
+            List<AiServiceClient.AiSearchResultItem> items =
+                    toAiSearchItems(qdrantClient.searchProducts(embed.embedding(), limit, IMAGE_SEARCH_SCORE_THRESHOLD));
+            return new QdrantSearchOutcome(items, true, false);
         } catch (Exception e) {
             log.warn("Qdrant image search failed: {}", e.getMessage());
-            return Collections.emptyList();
+            return new QdrantSearchOutcome(Collections.emptyList(), false, false);
         }
     }
 
-    private List<AiServiceClient.AiSearchResultItem> searchQdrantHybrid(
+    private QdrantSearchOutcome searchQdrantHybrid(
             byte[] bytes, String filename, String imageUrl, String keyword, double imageWeight, int limit) {
         if (aiEmbeddingClient == null || qdrantClient == null) {
-            return Collections.emptyList();
+            return new QdrantSearchOutcome(Collections.emptyList(), false, false);
         }
         try {
             List<Double> imgVec = null;
             if (bytes != null && bytes.length > 0) {
-                imgVec = aiEmbeddingClient.embedImageFile(bytes, filename != null ? filename : "query.jpg");
+                AiEmbeddingClient.ImageEmbedResult embed =
+                        aiEmbeddingClient.embedImageFileWithMeta(bytes, filename != null ? filename : "query.jpg");
+                if (!embed.isFashion()) {
+                    log.info("Từ chối tìm kiếm hybrid vì ảnh ngoài miền thời trang (fashion={}, nonFashion={})",
+                            embed.fashionScore(), embed.nonFashionScore());
+                    return new QdrantSearchOutcome(Collections.emptyList(), true, true);
+                }
+                imgVec = embed.embedding();
             } else if (imageUrl != null && !imageUrl.isBlank()) {
-                imgVec = aiEmbeddingClient.embedImageUrl(imageUrl.trim());
+                AiEmbeddingClient.ImageEmbedResult embed =
+                        aiEmbeddingClient.embedImageUrlWithMeta(imageUrl.trim());
+                if (!embed.isFashion()) {
+                    log.info("Từ chối tìm kiếm hybrid vì ảnh URL ngoài miền thời trang (fashion={}, nonFashion={})",
+                            embed.fashionScore(), embed.nonFashionScore());
+                    return new QdrantSearchOutcome(Collections.emptyList(), true, true);
+                }
+                imgVec = embed.embedding();
             }
 
             List<Double> txtVec = null;
@@ -217,6 +250,7 @@ public class FashionClipService {
             }
 
             List<Double> finalVec;
+            double threshold;
             if (imgVec != null && txtVec != null && imgVec.size() == txtVec.size()) {
                 double txtWeight = 1.0 - imageWeight;
                 double[] combined = new double[imgVec.size()];
@@ -231,18 +265,23 @@ public class FashionClipService {
                     normalized.add(norm > 0 ? v / norm : 0.0);
                 }
                 finalVec = normalized;
+                threshold = HYBRID_SEARCH_SCORE_THRESHOLD;
             } else if (imgVec != null) {
                 finalVec = imgVec;
+                threshold = IMAGE_SEARCH_SCORE_THRESHOLD;
             } else if (txtVec != null) {
                 finalVec = txtVec;
+                threshold = TEXT_ONLY_SEARCH_SCORE_THRESHOLD;
             } else {
-                return Collections.emptyList();
+                return new QdrantSearchOutcome(Collections.emptyList(), true, false);
             }
 
-            return toAiSearchItems(qdrantClient.searchProducts(finalVec, limit, 0.0));
+            List<AiServiceClient.AiSearchResultItem> items =
+                    toAiSearchItems(qdrantClient.searchProducts(finalVec, limit, threshold));
+            return new QdrantSearchOutcome(items, true, false);
         } catch (Exception e) {
             log.warn("Qdrant hybrid search failed: {}", e.getMessage());
-            return Collections.emptyList();
+            return new QdrantSearchOutcome(Collections.emptyList(), false, false);
         }
     }
 
@@ -281,8 +320,7 @@ public class FashionClipService {
     }
 
     private List<ProductSummaryResponse> mapAndRankProducts(
-            List<AiServiceClient.AiSearchResultItem> aiResults,
-            Set<Long> allowedIds) {
+            List<AiServiceClient.AiSearchResultItem> aiResults) {
 
         if (aiResults != null && !aiResults.isEmpty()) {
             List<Long> productIds = aiResults.stream().map(AiServiceClient.AiSearchResultItem::getProductId).toList();
@@ -307,13 +345,6 @@ public class FashionClipService {
             return list;
         }
 
-        // Chỉ trả danh sách rỗng nếu cả Qdrant và AI Service đều không có kết quả phù hợp
-        if (allowedIds != null && !allowedIds.isEmpty()) {
-            List<Long> topFallback = allowedIds.stream().limit(24).toList();
-            return productRepository.findAllById(topFallback).stream()
-                    .map(p -> ProductSummaryResponse.fromEntityWithScore(p, null))
-                    .toList();
-        }
         return Collections.emptyList();
     }
 

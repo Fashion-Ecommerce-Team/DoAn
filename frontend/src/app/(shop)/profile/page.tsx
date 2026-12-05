@@ -6,6 +6,11 @@ import { useDispatch } from 'react-redux';
 import { updateUser, logout } from '@/features/auth/authSlice';
 import { profileApi, UserProfile } from '@/features/profile/services/profile.api';
 import { addressApi, AddressItem, AddressPayload } from '@/features/profile/services/address.api';
+import {
+  vietnamLocationApi,
+  findLocationByName,
+  LocationOption,
+} from '@/features/profile/services/vietnamLocation.api';
 import { orderApi, OrderSummary, OrderDetail, OrderItem, OrderStatusHistoryItem } from '@/features/order/orderApi';
 import { toast } from 'sonner';
 import { 
@@ -28,7 +33,9 @@ import {
   Package,
   Clock,
   ExternalLink,
-  Ban
+  Ban,
+  ChevronDown,
+  Loader2
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -78,6 +85,17 @@ function ProfileContent() {
     addressLine: '',
     isDefault: false,
   });
+
+  // Vietnam Administrative Location Selectors State
+  const [provinces, setProvinces] = useState<LocationOption[]>([]);
+  const [districts, setDistricts] = useState<LocationOption[]>([]);
+  const [wards, setWards] = useState<LocationOption[]>([]);
+  const [selectedProvinceCode, setSelectedProvinceCode] = useState('');
+  const [selectedDistrictCode, setSelectedDistrictCode] = useState('');
+  const [provincesLoading, setProvincesLoading] = useState(false);
+  const [districtsLoading, setDistrictsLoading] = useState(false);
+  const [wardsLoading, setWardsLoading] = useState(false);
+  const [locationFallbackManual, setLocationFallbackManual] = useState(false);
 
   // Password State
   const [passwordForm, setPasswordForm] = useState({
@@ -279,9 +297,89 @@ function ProfileContent() {
     }
   };
 
+  const ensureProvincesLoaded = useCallback(async (): Promise<LocationOption[]> => {
+    if (provinces.length > 0) return provinces;
+    setProvincesLoading(true);
+    try {
+      const list = await vietnamLocationApi.getProvinces();
+      setProvinces(list);
+      setLocationFallbackManual(false);
+      return list;
+    } catch {
+      setLocationFallbackManual(true);
+      toast.error('Không tải được danh sách Tỉnh/Thành phố, chuyển sang nhập thủ công.');
+      return [];
+    } finally {
+      setProvincesLoading(false);
+    }
+  }, [provinces]);
+
+  const handleProvinceChange = async (provinceCode: string) => {
+    setSelectedProvinceCode(provinceCode);
+    setSelectedDistrictCode('');
+    setDistricts([]);
+    setWards([]);
+
+    const chosenProvince = provinces.find((p) => p.code === provinceCode);
+    setAddressForm((prev) => ({
+      ...prev,
+      city: chosenProvince?.name || '',
+      district: '',
+      ward: '',
+    }));
+
+    if (!provinceCode) return;
+
+    setDistrictsLoading(true);
+    try {
+      const districtList = await vietnamLocationApi.getDistricts(provinceCode);
+      setDistricts(districtList);
+    } catch {
+      toast.error('Không tải được danh sách Quận/Huyện');
+    } finally {
+      setDistrictsLoading(false);
+    }
+  };
+
+  const handleDistrictChange = async (districtCode: string) => {
+    setSelectedDistrictCode(districtCode);
+    setWards([]);
+
+    const chosenDistrict = districts.find((d) => d.code === districtCode);
+    setAddressForm((prev) => ({
+      ...prev,
+      district: chosenDistrict?.name || '',
+      ward: '',
+    }));
+
+    if (!districtCode) return;
+
+    setWardsLoading(true);
+    try {
+      const wardList = await vietnamLocationApi.getWards(districtCode);
+      setWards(wardList);
+    } catch {
+      toast.error('Không tải được danh sách Phường/Xã');
+    } finally {
+      setWardsLoading(false);
+    }
+  };
+
+  const handleWardChange = (wardName: string) => {
+    setAddressForm((prev) => ({
+      ...prev,
+      ward: wardName,
+    }));
+  };
+
   // 2. Handle Address Modal Open (Create or Edit)
   const openCreateAddressModal = () => {
     setEditingAddressId(null);
+    setSelectedProvinceCode('');
+    setSelectedDistrictCode('');
+    setDistricts([]);
+    setWards([]);
+    setLocationFallbackManual(false);
     setAddressForm({
       receiverName: profile?.fullName || '',
       receiverPhone: profile?.phone || '',
@@ -292,27 +390,88 @@ function ProfileContent() {
       isDefault: addresses.length === 0,
     });
     setAddressModalOpen(true);
+    void ensureProvincesLoaded();
   };
 
-  const openEditAddressModal = (addr: AddressItem) => {
+  const openEditAddressModal = async (addr: AddressItem) => {
+    const initialCity = addr.city || addr.province || '';
+    const initialDistrict = addr.district || '';
+    const initialWard = addr.ward || '';
+
     setEditingAddressId(addr.id);
+    setSelectedProvinceCode('');
+    setSelectedDistrictCode('');
+    setDistricts([]);
+    setWards([]);
+    setLocationFallbackManual(false);
     setAddressForm({
       receiverName: addr.receiverName || '',
       receiverPhone: addr.receiverPhone || '',
-      city: addr.city || addr.province || '',
-      district: addr.district || '',
-      ward: addr.ward || '',
+      city: initialCity,
+      district: initialDistrict,
+      ward: initialWard,
       addressLine: addr.addressLine || addr.streetAddress || '',
       isDefault: !!addr.isDefault,
     });
     setAddressModalOpen(true);
+
+    const provinceList = await ensureProvincesLoaded();
+    if (provinceList.length === 0 || !initialCity) return;
+
+    const matchedProvince = findLocationByName(provinceList, initialCity);
+    if (!matchedProvince) {
+      setLocationFallbackManual(true);
+      return;
+    }
+
+    setSelectedProvinceCode(matchedProvince.code);
+    setAddressForm((prev) => ({ ...prev, city: matchedProvince.name }));
+
+    setDistrictsLoading(true);
+    try {
+      const districtList = await vietnamLocationApi.getDistricts(matchedProvince.code);
+      setDistricts(districtList);
+
+      const matchedDistrict = findLocationByName(districtList, initialDistrict);
+      if (!matchedDistrict) {
+        if (initialDistrict) setLocationFallbackManual(true);
+        return;
+      }
+
+      setSelectedDistrictCode(matchedDistrict.code);
+      setAddressForm((prev) => ({ ...prev, district: matchedDistrict.name }));
+
+      setWardsLoading(true);
+      try {
+        const wardList = await vietnamLocationApi.getWards(matchedDistrict.code);
+        setWards(wardList);
+
+        const matchedWard = findLocationByName(wardList, initialWard);
+        if (matchedWard) {
+          setAddressForm((prev) => ({ ...prev, ward: matchedWard.name }));
+        }
+      } finally {
+        setWardsLoading(false);
+      }
+    } catch {
+      // Giữ nguyên giá trị cũ nếu không tải được danh sách con
+    } finally {
+      setDistrictsLoading(false);
+    }
   };
 
   // 3. Handle Save Address
   const handleAddressSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addressForm.receiverName.trim() || !addressForm.receiverPhone.trim() || !addressForm.addressLine.trim()) {
-      toast.error('Vui lòng điền các thông tin bắt buộc (*)');
+    if (
+      !addressForm.receiverName.trim() ||
+      !addressForm.receiverPhone.trim() ||
+      !addressForm.city.trim() ||
+      !addressForm.district.trim() ||
+      !addressForm.ward.trim() ||
+      !addressForm.addressLine.trim()
+    ) {
+      toast.error('Vui lòng chọn/điền đầy đủ các thông tin bắt buộc (*)');
       return;
     }
 
@@ -1295,47 +1454,181 @@ function ProfileContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
-                    Tỉnh / TP *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={addressForm.city}
-                    onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:outline-none"
-                    placeholder="Hà Nội"
-                  />
+              {locationFallbackManual ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
+                        Tỉnh / TP *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={addressForm.city}
+                        onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
+                        className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:outline-none"
+                        placeholder="Hà Nội"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
+                        Quận / Huyện *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={addressForm.district}
+                        onChange={(e) => setAddressForm({ ...addressForm, district: e.target.value })}
+                        className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:outline-none"
+                        placeholder="Cầu Giấy"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
+                        Phường / Xã *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={addressForm.ward}
+                        onChange={(e) => setAddressForm({ ...addressForm, ward: e.target.value })}
+                        className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:outline-none"
+                        placeholder="Dịch Vọng Hậu"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocationFallbackManual(false);
+                        void ensureProvincesLoaded();
+                      }}
+                      className="text-[11px] font-semibold text-neutral-500 hover:text-black underline underline-offset-2 cursor-pointer"
+                    >
+                      Chọn lại từ danh sách hành chính
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
-                    Quận / Huyện *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={addressForm.district}
-                    onChange={(e) => setAddressForm({ ...addressForm, district: e.target.value })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:outline-none"
-                    placeholder="Cầu Giấy"
-                  />
+              ) : (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
+                        Tỉnh / TP *
+                      </label>
+                      <div className="relative">
+                        <select
+                          required
+                          value={selectedProvinceCode}
+                          onChange={(e) => void handleProvinceChange(e.target.value)}
+                          disabled={provincesLoading}
+                          className="w-full appearance-none pl-3 pr-8 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:bg-white focus:outline-none disabled:opacity-60 cursor-pointer"
+                        >
+                          <option value="">
+                            {provincesLoading ? 'Đang tải...' : '-- Chọn Tỉnh / TP --'}
+                          </option>
+                          {provinces.map((p) => (
+                            <option key={p.code} value={p.code}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400">
+                          {provincesLoading ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <ChevronDown size={14} />
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
+                        Quận / Huyện *
+                      </label>
+                      <div className="relative">
+                        <select
+                          required
+                          value={selectedDistrictCode}
+                          onChange={(e) => void handleDistrictChange(e.target.value)}
+                          disabled={!selectedProvinceCode || districtsLoading}
+                          className="w-full appearance-none pl-3 pr-8 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:bg-white focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <option value="">
+                            {districtsLoading
+                              ? 'Đang tải...'
+                              : !selectedProvinceCode
+                                ? 'Chọn Tỉnh/TP trước'
+                                : '-- Chọn Quận / Huyện --'}
+                          </option>
+                          {districts.map((d) => (
+                            <option key={d.code} value={d.code}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400">
+                          {districtsLoading ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <ChevronDown size={14} />
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
+                        Phường / Xã *
+                      </label>
+                      <div className="relative">
+                        <select
+                          required
+                          value={addressForm.ward}
+                          onChange={(e) => handleWardChange(e.target.value)}
+                          disabled={!selectedDistrictCode || wardsLoading}
+                          className="w-full appearance-none pl-3 pr-8 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:bg-white focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <option value="">
+                            {wardsLoading
+                              ? 'Đang tải...'
+                              : !selectedDistrictCode
+                                ? 'Chọn Quận/Huyện trước'
+                                : '-- Chọn Phường / Xã --'}
+                          </option>
+                          {addressForm.ward &&
+                            !wards.some((w) => w.name === addressForm.ward) && (
+                              <option value={addressForm.ward}>{addressForm.ward}</option>
+                            )}
+                          {wards.map((w) => (
+                            <option key={w.code} value={w.name}>
+                              {w.name}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400">
+                          {wardsLoading ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <ChevronDown size={14} />
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setLocationFallbackManual(true)}
+                      className="text-[11px] text-neutral-500 hover:text-black underline underline-offset-2 cursor-pointer"
+                    >
+                      Không thấy địa chỉ? Nhập thủ công
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">
-                    Phường / Xã *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={addressForm.ward}
-                    onChange={(e) => setAddressForm({ ...addressForm, ward: e.target.value })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 text-xs focus:border-black focus:outline-none"
-                    placeholder="Dịch Vọng Hậu"
-                  />
-                </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1">

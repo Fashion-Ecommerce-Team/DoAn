@@ -45,7 +45,7 @@ export default function VietQrPaymentPage() {
         if (cancelled) return;
 
         if (existing.payment_method !== 'VIETQR') {
-          router.replace(`/orders/${orderId}`);
+          router.replace(`/checkout/success?orderId=${orderId}&method=COD`);
           return;
         }
 
@@ -143,6 +143,16 @@ export default function VietQrPaymentPage() {
     return () => window.clearInterval(interval);
   }, [payment, status]);
 
+  useEffect(() => {
+    if (status !== 'PAID' || !Number.isSafeInteger(orderId) || orderId <= 0) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      router.replace(`/checkout/success?orderId=${orderId}&method=VIETQR`);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [status, orderId, router]);
+
   if (loading) {
     return (
       <main className="mx-auto max-w-xl p-8 text-center">
@@ -185,7 +195,7 @@ export default function VietQrPaymentPage() {
               Thanh toán thành công!
             </h2>
             <p className="mt-2 text-gray-600">
-              Hệ thống đã xác nhận thanh toán.
+              Hệ thống đã xác nhận thanh toán. Đang chuyển sang trang xác nhận đơn hàng...
             </p>
           </div>
         ) : status === 'FAILED' ||

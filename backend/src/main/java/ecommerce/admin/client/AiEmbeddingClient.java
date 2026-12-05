@@ -21,6 +21,8 @@ public class AiEmbeddingClient {
 
     public record BatchEmbedResult(String imageUrl, boolean success, List<Double> embedding, String error) {}
 
+    public record ImageEmbedResult(List<Double> embedding, boolean isFashion, Double fashionScore, Double nonFashionScore) {}
+
     private final RestClient rest;
     private final int expectedDimension;
 
@@ -37,11 +39,16 @@ public class AiEmbeddingClient {
     }
 
     public List<Double> embedImageUrl(String imageUrl) {
+        return embedImageUrlWithMeta(imageUrl).embedding();
+    }
+
+    @SuppressWarnings("unchecked")
+    public ImageEmbedResult embedImageUrlWithMeta(String imageUrl) {
         Map<String, Object> res = rest.post().uri("/embed/image-url")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("imageUrl", imageUrl))
                 .retrieve().body(Map.class);
-        return extractEmbedding(res);
+        return extractImageEmbedResult(res);
     }
 
     @SuppressWarnings("unchecked")
@@ -91,6 +98,11 @@ public class AiEmbeddingClient {
     }
 
     public List<Double> embedImageFile(byte[] bytes, String filename) {
+        return embedImageFileWithMeta(bytes, filename).embedding();
+    }
+
+    @SuppressWarnings("unchecked")
+    public ImageEmbedResult embedImageFileWithMeta(byte[] bytes, String filename) {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new ByteArrayResource(bytes) {
             @Override
@@ -102,7 +114,15 @@ public class AiEmbeddingClient {
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(body)
                 .retrieve().body(Map.class);
-        return extractEmbedding(res);
+        return extractImageEmbedResult(res);
+    }
+
+    private ImageEmbedResult extractImageEmbedResult(Map<String, Object> res) {
+        List<Double> vector = extractEmbedding(res);
+        boolean isFashion = res.get("isFashion") == null || Boolean.TRUE.equals(res.get("isFashion"));
+        Double fashionScore = res.get("fashionScore") instanceof Number n ? n.doubleValue() : null;
+        Double nonFashionScore = res.get("nonFashionScore") instanceof Number n ? n.doubleValue() : null;
+        return new ImageEmbedResult(vector, isFashion, fashionScore, nonFashionScore);
     }
 
     @SuppressWarnings("unchecked")

@@ -50,10 +50,14 @@ async def embed_image(
         content = await file.read()
         image = model.load_image_from_bytes(content)
         vec = model.encode_image(image)
+        is_fashion, fashion_score, non_fashion_score = model.check_fashion_domain(vec)
         return ImageEmbedResponse(
             success=True,
             dimension=len(vec),
-            embedding=vec.tolist()
+            embedding=vec.tolist(),
+            isFashion=is_fashion,
+            fashionScore=fashion_score,
+            nonFashionScore=non_fashion_score
         )
     except Exception as e:
         logger.error(f"Lỗi khi mã hóa ảnh: {e}")
@@ -68,10 +72,14 @@ async def embed_image_url(
     try:
         image = model.load_image_from_url(request.imageUrl.strip())
         vec = model.encode_image(image)
+        is_fashion, fashion_score, non_fashion_score = model.check_fashion_domain(vec)
         return ImageEmbedResponse(
             success=True,
             dimension=len(vec),
-            embedding=vec.tolist()
+            embedding=vec.tolist(),
+            isFashion=is_fashion,
+            fashionScore=fashion_score,
+            nonFashionScore=non_fashion_score
         )
     except Exception as e:
         logger.error(f"Lỗi khi tải ảnh từ URL ({request.imageUrl}): {e}")
