@@ -2,6 +2,7 @@
 'use client';
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -11,14 +12,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
+  ChevronDown,
   MapPin,
-  Truck,
   CreditCard,
   ShoppingBag,
   Loader2,
 } from 'lucide-react';
 
 import { orderApi } from '@/features/order/orderApi';
+import {
+  vietnamLocationApi,
+  type LocationOption,
+} from '@/features/profile/services/vietnamLocation.api';
 
 import checkoutApi, {
   type CheckoutAddress,
@@ -103,6 +108,17 @@ export default function CheckoutPage() {
       emptyAddress
     );
 
+  // Vietnam Administrative Location Selectors State
+  const [provinces, setProvinces] = useState<LocationOption[]>([]);
+  const [districts, setDistricts] = useState<LocationOption[]>([]);
+  const [wards, setWards] = useState<LocationOption[]>([]);
+  const [selectedProvinceCode, setSelectedProvinceCode] = useState('');
+  const [selectedDistrictCode, setSelectedDistrictCode] = useState('');
+  const [provincesLoading, setProvincesLoading] = useState(false);
+  const [districtsLoading, setDistrictsLoading] = useState(false);
+  const [wardsLoading, setWardsLoading] = useState(false);
+  const [locationFallbackManual, setLocationFallbackManual] = useState(false);
+
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>('COD');
 
@@ -157,6 +173,77 @@ export default function CheckoutPage() {
     void loadCheckout();
   }, []);
 
+  const ensureProvincesLoaded = useCallback(async () => {
+    if (provinces.length > 0) return;
+    setProvincesLoading(true);
+    try {
+      const list = await vietnamLocationApi.getProvinces();
+      setProvinces(list);
+      setLocationFallbackManual(false);
+    } catch {
+      setLocationFallbackManual(true);
+    } finally {
+      setProvincesLoading(false);
+    }
+  }, [provinces.length]);
+
+  useEffect(() => {
+    if (addressMode === 'new' && !locationFallbackManual) {
+      void ensureProvincesLoaded();
+    }
+  }, [addressMode, locationFallbackManual, ensureProvincesLoaded]);
+
+  async function handleProvinceChange(provinceCode: string) {
+    setSelectedProvinceCode(provinceCode);
+    setSelectedDistrictCode('');
+    setDistricts([]);
+    setWards([]);
+
+    const chosenProvince = provinces.find(p => p.code === provinceCode);
+    setNewAddress(current => ({
+      ...current,
+      province: chosenProvince?.name || '',
+      district: '',
+      ward: '',
+    }));
+
+    if (!provinceCode) return;
+
+    setDistrictsLoading(true);
+    try {
+      const list = await vietnamLocationApi.getDistricts(provinceCode);
+      setDistricts(list);
+    } catch {
+      setError('Không tải được danh sách Quận / Huyện.');
+    } finally {
+      setDistrictsLoading(false);
+    }
+  }
+
+  async function handleDistrictChange(districtCode: string) {
+    setSelectedDistrictCode(districtCode);
+    setWards([]);
+
+    const chosenDistrict = districts.find(d => d.code === districtCode);
+    setNewAddress(current => ({
+      ...current,
+      district: chosenDistrict?.name || '',
+      ward: '',
+    }));
+
+    if (!districtCode) return;
+
+    setWardsLoading(true);
+    try {
+      const list = await vietnamLocationApi.getWards(districtCode);
+      setWards(list);
+    } catch {
+      setError('Không tải được danh sách Phường / Xã.');
+    } finally {
+      setWardsLoading(false);
+    }
+  }
+
   function updateAddress(
     field: keyof CreateCheckoutAddressRequest,
     value: string
@@ -183,6 +270,11 @@ export default function CheckoutPage() {
     setAddresses(current => [...current, created]);
     setAddressId(created.id);
     setAddressMode('saved');
+    setNewAddress(emptyAddress);
+    setSelectedProvinceCode('');
+    setSelectedDistrictCode('');
+    setDistricts([]);
+    setWards([]);
 
     return created.id;
   }
@@ -366,12 +458,15 @@ export default function CheckoutPage() {
       });
 
       setOrderCreated(order.orderId);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('cart_updated'));
+      }
 
       // 3. Điều hướng theo phương thức thanh toán.
       if (paymentMethod === 'VIETQR') {
         router.push(`/payment/${order.orderId}`);
       } else {
-        router.push(`/orders/${order.orderId}`);
+        router.push(`/checkout/success?orderId=${order.orderId}&method=COD`);
       }
     } catch (err) {
       if (requestStarted) {
@@ -464,7 +559,7 @@ export default function CheckoutPage() {
             href={
               paymentMethod === 'VIETQR'
                 ? `/payment/${orderCreated}`
-                : `/orders/${orderCreated}`
+                : `/checkout/success?orderId=${orderCreated}&method=COD`
             }
             className="font-semibold underline"
           >
@@ -581,55 +676,226 @@ export default function CheckoutPage() {
                 </div>
               ) : (
                 <div className="grid gap-5 sm:grid-cols-2">
-                  {(
-                    [
-                      ['receiverName', 'Họ và tên'],
-                      ['receiverPhone', 'Số điện thoại'],
-                      ['province', 'Tỉnh / Thành phố'],
-                      ['district', 'Quận / Huyện'],
-                      ['ward', 'Phường / Xã'],
-                      ['streetAddress', 'Địa chỉ chi tiết'],
-                    ] as const
-                  ).map(([field, label]) => (
-                    <label
-                      key={field}
-                      className="block text-sm"
-                    >
-                      {label} *
-                      <input
-                        required
-                        value={newAddress[field]}
-                        onChange={e =>
-                          updateAddress(
-                            field,
-                            e.target.value
-                          )
-                        }
-                        disabled={
-                          busy ||
-                          orderCreated !== null
-                        }
-                        type={
-                          field === 'receiverPhone'
-                            ? 'tel'
-                            : 'text'
-                        }
-                        maxLength={
-                          field === 'receiverPhone'
-                            ? 20
-                            : field === 'province' ||
-                                field === 'district' ||
-                                field === 'ward'
-                              ? 100
-                              : 255
-                        }
-                        className={inputClass}
-                        placeholder={`Nhập ${label.toLowerCase()}`}
-                      />
-                    </label>
-                  ))}
+                  <label className="block text-sm">
+                    Họ và tên *
+                    <input
+                      required
+                      value={newAddress.receiverName}
+                      onChange={e =>
+                        updateAddress('receiverName', e.target.value)
+                      }
+                      disabled={busy || orderCreated !== null}
+                      type="text"
+                      maxLength={255}
+                      className={inputClass}
+                      placeholder="Nhập họ và tên"
+                    />
+                  </label>
 
-                  <div className="sm:col-span-2">
+                  <label className="block text-sm">
+                    Số điện thoại *
+                    <input
+                      required
+                      value={newAddress.receiverPhone}
+                      onChange={e =>
+                        updateAddress('receiverPhone', e.target.value)
+                      }
+                      disabled={busy || orderCreated !== null}
+                      type="tel"
+                      maxLength={20}
+                      className={inputClass}
+                      placeholder="Nhập số điện thoại"
+                    />
+                  </label>
+
+                  {locationFallbackManual ? (
+                    <>
+                      <label className="block text-sm">
+                        Tỉnh / Thành phố *
+                        <input
+                          required
+                          value={newAddress.province}
+                          onChange={e =>
+                            updateAddress('province', e.target.value)
+                          }
+                          disabled={busy || orderCreated !== null}
+                          type="text"
+                          maxLength={100}
+                          className={inputClass}
+                          placeholder="Nhập tỉnh / thành phố"
+                        />
+                      </label>
+
+                      <label className="block text-sm">
+                        Quận / Huyện *
+                        <input
+                          required
+                          value={newAddress.district}
+                          onChange={e =>
+                            updateAddress('district', e.target.value)
+                          }
+                          disabled={busy || orderCreated !== null}
+                          type="text"
+                          maxLength={100}
+                          className={inputClass}
+                          placeholder="Nhập quận / huyện"
+                        />
+                      </label>
+
+                      <label className="block text-sm">
+                        Phường / Xã *
+                        <input
+                          required
+                          value={newAddress.ward}
+                          onChange={e =>
+                            updateAddress('ward', e.target.value)
+                          }
+                          disabled={busy || orderCreated !== null}
+                          type="text"
+                          maxLength={100}
+                          className={inputClass}
+                          placeholder="Nhập phường / xã"
+                        />
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <label className="block text-sm">
+                        Tỉnh / Thành phố *
+                        <div className="relative mt-2">
+                          <select
+                            required
+                            value={selectedProvinceCode}
+                            onChange={e =>
+                              void handleProvinceChange(e.target.value)
+                            }
+                            disabled={
+                              busy ||
+                              orderCreated !== null ||
+                              provincesLoading
+                            }
+                            className="w-full appearance-none border border-neutral-300 bg-white px-4 py-3 pr-10 outline-none focus:border-black disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:opacity-60"
+                          >
+                            <option value="">
+                              {provincesLoading
+                                ? 'Đang tải...'
+                                : '-- Chọn Tỉnh / Thành phố --'}
+                            </option>
+                            {provinces.map(p => (
+                              <option key={p.code} value={p.code}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400">
+                            {provincesLoading ? (
+                              <Loader2 size={16} className="animate-spin" />
+                            ) : (
+                              <ChevronDown size={16} />
+                            )}
+                          </span>
+                        </div>
+                      </label>
+
+                      <label className="block text-sm">
+                        Quận / Huyện *
+                        <div className="relative mt-2">
+                          <select
+                            required
+                            value={selectedDistrictCode}
+                            onChange={e =>
+                              void handleDistrictChange(e.target.value)
+                            }
+                            disabled={
+                              busy ||
+                              orderCreated !== null ||
+                              !selectedProvinceCode ||
+                              districtsLoading
+                            }
+                            className="w-full appearance-none border border-neutral-300 bg-white px-4 py-3 pr-10 outline-none focus:border-black disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:opacity-60"
+                          >
+                            <option value="">
+                              {districtsLoading
+                                ? 'Đang tải...'
+                                : !selectedProvinceCode
+                                  ? 'Chọn Tỉnh / TP trước'
+                                  : '-- Chọn Quận / Huyện --'}
+                            </option>
+                            {districts.map(d => (
+                              <option key={d.code} value={d.code}>
+                                {d.name}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400">
+                            {districtsLoading ? (
+                              <Loader2 size={16} className="animate-spin" />
+                            ) : (
+                              <ChevronDown size={16} />
+                            )}
+                          </span>
+                        </div>
+                      </label>
+
+                      <label className="block text-sm">
+                        Phường / Xã *
+                        <div className="relative mt-2">
+                          <select
+                            required
+                            value={newAddress.ward}
+                            onChange={e =>
+                              updateAddress('ward', e.target.value)
+                            }
+                            disabled={
+                              busy ||
+                              orderCreated !== null ||
+                              !selectedDistrictCode ||
+                              wardsLoading
+                            }
+                            className="w-full appearance-none border border-neutral-300 bg-white px-4 py-3 pr-10 outline-none focus:border-black disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:opacity-60"
+                          >
+                            <option value="">
+                              {wardsLoading
+                                ? 'Đang tải...'
+                                : !selectedDistrictCode
+                                  ? 'Chọn Quận / Huyện trước'
+                                  : '-- Chọn Phường / Xã --'}
+                            </option>
+                            {wards.map(w => (
+                              <option key={w.code} value={w.name}>
+                                {w.name}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400">
+                            {wardsLoading ? (
+                              <Loader2 size={16} className="animate-spin" />
+                            ) : (
+                              <ChevronDown size={16} />
+                            )}
+                          </span>
+                        </div>
+                      </label>
+                    </>
+                  )}
+
+                  <label className="block text-sm">
+                    Địa chỉ chi tiết *
+                    <input
+                      required
+                      value={newAddress.streetAddress}
+                      onChange={e =>
+                        updateAddress('streetAddress', e.target.value)
+                      }
+                      disabled={busy || orderCreated !== null}
+                      type="text"
+                      maxLength={255}
+                      className={inputClass}
+                      placeholder="Số nhà, tên đường, tòa nhà..."
+                    />
+                  </label>
+
+                  <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={handleSaveAddress}
@@ -637,9 +903,35 @@ export default function CheckoutPage() {
                         busy ||
                         orderCreated !== null
                       }
-                      className="border border-black px-6 py-3 text-sm font-semibold disabled:opacity-50"
+                      className="border border-black px-6 py-3 text-sm font-semibold hover:bg-black hover:text-white transition-colors disabled:opacity-50"
                     >
                       Lưu địa chỉ mới
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy || orderCreated !== null}
+                      onClick={() => {
+                        const nextManual = !locationFallbackManual;
+                        setLocationFallbackManual(nextManual);
+                        if (!nextManual) {
+                          setSelectedProvinceCode('');
+                          setSelectedDistrictCode('');
+                          setDistricts([]);
+                          setWards([]);
+                          setNewAddress(current => ({
+                            ...current,
+                            province: '',
+                            district: '',
+                            ward: '',
+                          }));
+                        }
+                      }}
+                      className="text-xs text-neutral-500 hover:text-black underline underline-offset-2 disabled:opacity-50 cursor-pointer"
+                    >
+                      {locationFallbackManual
+                        ? 'Chọn lại từ danh sách hành chính'
+                        : 'Không thấy địa chỉ? Nhập thủ công'}
                     </button>
                   </div>
                 </div>
@@ -707,16 +999,6 @@ export default function CheckoutPage() {
                 ))}
               </div>
             </section>
-
-            <div className="flex gap-3 bg-neutral-50 p-4 text-sm text-neutral-600">
-              <Truck
-                size={20}
-                className="shrink-0"
-              />
-              <p>
-                Phí vận chuyển được tính từ hệ thống backend.
-              </p>
-            </div>
           </div>
 
           {/* TÓM TẮT ĐƠN HÀNG */}

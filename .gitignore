@@ -81,3 +81,9 @@ stop-all.bat
 
 # Google OAuth secret downloads
 client_secret_*.json
+
+# Demo media & temporary build outputs
+demo-banners/
+*.mp4
+*.webm
+/target/
