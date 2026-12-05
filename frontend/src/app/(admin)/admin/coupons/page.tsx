@@ -278,7 +278,7 @@ export default function CouponPage() {
                 <TableHead className="font-semibold text-slate-700 text-xs py-3.5">Mã (Code)</TableHead>
                 <TableHead className="font-semibold text-slate-700 text-xs py-3.5">Mức giảm</TableHead>
                 <TableHead className="font-semibold text-slate-700 text-xs py-3.5">Điều kiện</TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs py-3.5">Lượt dùng</TableHead>
+                <TableHead className="font-semibold text-slate-700 text-xs py-3.5">Đã sử dụng</TableHead>
                 <TableHead className="font-semibold text-slate-700 text-xs py-3.5">Thời hạn áp dụng</TableHead>
                 <TableHead className="font-semibold text-slate-700 text-xs py-3.5">Trạng thái</TableHead>
                 <TableHead className="font-semibold text-slate-700 text-xs py-3.5">Ngày tạo</TableHead>
@@ -348,7 +348,11 @@ export default function CouponPage() {
                           title={coupon.status === 'EXPIRED' ? 'Mã đã hết hạn, vui lòng sửa hạn sử dụng để kích hoạt lại' : ''}
                         />
                       )}
-                      <AdminDeleteButton onClick={() => handleDelete(coupon.id, coupon.code)} />
+                      <AdminDeleteButton
+                        onClick={() => handleDelete(coupon.id, coupon.code)}
+                        disabled={coupon.status === 'DELETED'}
+                        title={coupon.status === 'DELETED' ? 'Mã giảm giá này đã bị xóa' : 'Xóa mã giảm giá'}
+                      />
                     </TableCell>
                   </TableRow>
                 ))
