@@ -5,7 +5,7 @@ from functools import lru_cache
 from dotenv import load_dotenv
 from qdrant_client import QdrantClient, models
 
-from app.rag.embedding import get_vector_size
+from app.rag.embedding import MODEL_NAME, get_vector_size
 
 load_dotenv()
 
@@ -75,3 +75,35 @@ def search_products(vector, top_k=5, query_filter=None):
     )
 
     return result.points
+
+
+def get_collection_info() -> dict:
+    client = get_qdrant_client()
+
+    if not client.collection_exists(COLLECTION):
+        return {
+            "exists": False,
+            "collection": COLLECTION,
+            "model": MODEL_NAME,
+            "vector_size": 384,
+            "distance": "Cosine",
+            "points_count": 0,
+            "status": "not_created"
+        }
+
+    info = client.get_collection(COLLECTION)
+    vectors_cfg = info.config.params.vectors
+    vector_size = getattr(vectors_cfg, "size", 384)
+    distance = getattr(vectors_cfg, "distance", "Cosine")
+    status_val = getattr(info.status, "value", str(info.status))
+    distance_val = getattr(distance, "value", str(distance))
+
+    return {
+        "exists": True,
+        "collection": COLLECTION,
+        "model": MODEL_NAME,
+        "vector_size": vector_size,
+        "distance": distance_val,
+        "points_count": info.points_count or 0,
+        "status": status_val
+    }

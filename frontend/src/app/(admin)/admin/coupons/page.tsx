@@ -337,22 +337,23 @@ export default function CouponPage() {
                     </TableCell>
                     <TableCell className="text-center space-x-1.5 whitespace-nowrap py-3">
                       <AdminViewButton onClick={() => openDetailDialog(coupon.id)} />
-                      <AdminEditButton onClick={() => openEditDialog(coupon)} />
                       {coupon.status !== 'DELETED' && (
-                        <AdminToggleButton
-                          active={coupon.status === 'ACTIVE'}
-                          onToggle={() => handleToggleStatus(coupon)}
-                          disabled={coupon.status === 'EXPIRED'}
-                          activeLabel="Tạm dừng"
-                          inactiveLabel={coupon.status === 'EXPIRED' ? 'Hết hạn' : 'Kích hoạt'}
-                          title={coupon.status === 'EXPIRED' ? 'Mã đã hết hạn, vui lòng sửa hạn sử dụng để kích hoạt lại' : ''}
-                        />
+                        <>
+                          <AdminEditButton onClick={() => openEditDialog(coupon)} />
+                          <AdminToggleButton
+                            active={coupon.status === 'ACTIVE'}
+                            onToggle={() => handleToggleStatus(coupon)}
+                            disabled={coupon.status === 'EXPIRED'}
+                            activeLabel="Tạm dừng"
+                            inactiveLabel={coupon.status === 'EXPIRED' ? 'Hết hạn' : 'Kích hoạt'}
+                            title={coupon.status === 'EXPIRED' ? 'Mã đã hết hạn, vui lòng sửa hạn sử dụng để kích hoạt lại' : ''}
+                          />
+                          <AdminDeleteButton
+                            onClick={() => handleDelete(coupon.id, coupon.code)}
+                            title="Xóa mã giảm giá"
+                          />
+                        </>
                       )}
-                      <AdminDeleteButton
-                        onClick={() => handleDelete(coupon.id, coupon.code)}
-                        disabled={coupon.status === 'DELETED'}
-                        title={coupon.status === 'DELETED' ? 'Mã giảm giá này đã bị xóa' : 'Xóa mã giảm giá'}
-                      />
                     </TableCell>
                   </TableRow>
                 ))
@@ -689,7 +690,7 @@ export default function CouponPage() {
             <Button variant="outline" onClick={() => setIsDetailOpen(false)}>
               Đóng
             </Button>
-            {detailCoupon && (
+            {detailCoupon && detailCoupon.status !== 'DELETED' && (
               <Button 
                 onClick={() => {
                   setIsDetailOpen(false);

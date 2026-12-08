@@ -395,7 +395,9 @@ export default function ProductPage() {
                             activeLabel="Ngừng bán"
                             inactiveLabel="Mở bán"
                           />
-                          <AdminDeleteButton onClick={() => handleDelete(prod.id)} />
+                          {prod.status !== 'DELETED' && (
+                            <AdminDeleteButton onClick={() => handleDelete(prod.id)} />
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>

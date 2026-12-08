@@ -78,3 +78,21 @@ export interface MissingEmbeddingProduct {
   status?: string | null;
   createdAt?: string | null;
 }
+
+export interface RagProductsInfo {
+  success?: boolean;
+  exists?: boolean;
+  collection?: string;
+  model?: string;
+  vector_size?: number;
+  distance?: string;
+  points_count?: number;
+  status?: string;
+  error?: string;
+}
+
+export interface RagProductsSyncResult {
+  success: boolean;
+  message: string;
+  total: number;
+}

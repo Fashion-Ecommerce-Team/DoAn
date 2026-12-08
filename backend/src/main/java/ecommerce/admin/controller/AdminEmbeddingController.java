@@ -1,5 +1,6 @@
 package ecommerce.admin.controller;
 
+import ecommerce.admin.client.RagProductSyncClient;
 import ecommerce.admin.dto.request.EmbeddingRequests;
 import ecommerce.admin.dto.response.EmbeddingLogResponse;
 import ecommerce.admin.dto.response.JobProgressResponse;
@@ -21,6 +22,9 @@ public class AdminEmbeddingController {
 
     @Autowired
     private EmbeddingJobService jobService;
+
+    @Autowired
+    private RagProductSyncClient ragProductSyncClient;
 
     /** 1. Lấy danh sách embedding log (phân trang, lọc theo status, productId) */
     @GetMapping
@@ -106,5 +110,23 @@ public class AdminEmbeddingController {
     @PostMapping("/retry-failed")
     public ApiResponse<Map<String, Object>> retryFailed() {
         return ApiResponse.success("Đã chạy lại các embedding lỗi", syncService.retryFailed());
+    }
+
+    /** 10. Thông tin kho vector sản phẩm phục vụ Chatbot RAG (MiniLM 384d) */
+    @GetMapping("/rag-products/info")
+    public ApiResponse<Map<String, Object>> getRagProductsInfo() {
+        return ApiResponse.success(
+                "Lấy thông tin vector sản phẩm Chatbot RAG thành công",
+                ragProductSyncClient.getRagProductsInfo()
+        );
+    }
+
+    /** 11. Đồng bộ toàn bộ sản phẩm đang hoạt động lên Qdrant cho Chatbot RAG */
+    @PostMapping("/rag-products/sync")
+    public ApiResponse<Map<String, Object>> syncRagProducts() {
+        return ApiResponse.success(
+                "Đồng bộ sản phẩm cho Chatbot RAG thành công",
+                ragProductSyncClient.syncRagProducts()
+        );
     }
 }

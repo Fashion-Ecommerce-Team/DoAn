@@ -11,26 +11,26 @@ def extract_max_price(message: str):
     match = re.search(
         r"(?:dưới|không quá|tối đa)\s*"
         r"(\d[\d.,]*)\s*"
-        r"(triệu|nghìn|ngàn|k|đồng|vnd)?",
+        r"(triệu|nghìn|ngàn|k|đồng|vnd|đ)?",
         message.lower()
     )
 
     if not match:
         return None
 
-    value = float(match.group(1).replace(",", "."))
+    raw_num = match.group(1)
     unit = match.group(2)
 
     if unit == "triệu":
-        return value * 1_000_000
+        return float(raw_num.replace(",", ".")) * 1_000_000
 
     if unit in ("nghìn", "ngàn", "k"):
-        return value * 1000
+        return float(raw_num.replace(",", ".")) * 1000
 
-    if "." in match.group(1) and unit in ("đồng", "vnd", None):
-        return float(match.group(1).replace(".", ""))
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", raw_num) and unit in ("đồng", "vnd", "đ", None):
+        return float(raw_num.replace(".", "").replace(",", ""))
 
-    return value
+    return float(raw_num.replace(",", "."))
 
 
 def retrieve_products(message: str, top_k: int = 5):

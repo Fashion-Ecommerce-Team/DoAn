@@ -5,6 +5,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.models.chat_schemas import ChatRequest, ChatResponse
 from app.rag.llm import chat_with_function_calling
 from app.rag.product_sync import sync_products
+from app.rag.vector_store import get_collection_info
 
 from app.rag.documents.document_sync import (
     sync_policy_documents
@@ -29,6 +30,25 @@ bearer_scheme = HTTPBearer(
     description="Nhập JWT của tài khoản đã đăng nhập.",
     auto_error=False
 )
+
+
+@router.get("/rag/products-info")
+def get_rag_products_info():
+    try:
+        info = get_collection_info()
+        return {
+            "success": True,
+            **info
+        }
+    except Exception as e:
+        print(f"[PRODUCT RAG INFO ERROR] {e}")
+        return {
+            "success": False,
+            "exists": False,
+            "points_count": 0,
+            "status": "error",
+            "error": str(e)
+        }
 
 
 @router.post("/rag/sync-products")
