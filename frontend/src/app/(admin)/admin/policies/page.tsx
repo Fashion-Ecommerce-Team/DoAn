@@ -17,8 +17,10 @@ import {
   getPolicyQdrantInfo,
   clearPolicyQdrant,
   syncAllPolicies,
+  getRagProductsInfo,
+  syncRagProducts,
 } from '@/features/admin/services';
-import { PolicyDocumentResponse, PolicyQdrantOperationResponse } from '@/features/admin/types';
+import { PolicyDocumentResponse, PolicyQdrantOperationResponse, RagProductsInfo } from '@/features/admin/types';
 
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
@@ -26,6 +28,7 @@ import { AdminEditButton, AdminDeleteButton, AdminToggleButton } from '@/feature
 import PolicyStatusBadge from '@/features/admin/components/policy/PolicyStatusBadge';
 import PolicyChunksModal from '@/features/admin/components/policy/PolicyChunksModal';
 import PolicyFormDialog from '@/features/admin/components/policy/PolicyFormDialog';
+import RagProductsSyncCard from '@/features/admin/components/policy/RagProductsSyncCard';
 
 import {
   FileText,
@@ -81,6 +84,11 @@ export default function PoliciesPage() {
   const [qdrantInfo, setQdrantInfo] = useState<PolicyQdrantOperationResponse | null>(null);
   const [loadingQdrant, setLoadingQdrant] = useState(false);
 
+  // Chatbot RAG Products Info (MiniLM 384d)
+  const [ragProductsInfo, setRagProductsInfo] = useState<RagProductsInfo | null>(null);
+  const [loadingRagProducts, setLoadingRagProducts] = useState(false);
+  const [syncingRagProducts, setSyncingRagProducts] = useState(false);
+
   const loadQdrantInfo = useCallback(async () => {
     setLoadingQdrant(true);
     try {
@@ -92,6 +100,32 @@ export default function PoliciesPage() {
       setLoadingQdrant(false);
     }
   }, []);
+
+  const loadRagProductsInfo = useCallback(async () => {
+    setLoadingRagProducts(true);
+    try {
+      const info = await getRagProductsInfo();
+      setRagProductsInfo(info);
+    } catch {
+      setRagProductsInfo({ error: 'Không thể kết nối AI Service' });
+    } finally {
+      setLoadingRagProducts(false);
+    }
+  }, []);
+
+  const handleSyncRagProducts = async () => {
+    setSyncingRagProducts(true);
+    try {
+      const res = await syncRagProducts();
+      toast.success(`Đã đồng bộ ${res.total.toLocaleString('vi-VN')} sản phẩm vào Qdrant cho Chatbot RAG`);
+      loadRagProductsInfo();
+    } catch (err: unknown) {
+      const error = err as { response?: { data?: { message?: string } }; message?: string };
+      toast.error(error.response?.data?.message || error.message || 'Lỗi khi đồng bộ sản phẩm cho Chatbot RAG');
+    } finally {
+      setSyncingRagProducts(false);
+    }
+  };
 
   const loadPolicies = useCallback(async () => {
     setLoading(true);
@@ -118,7 +152,8 @@ export default function PoliciesPage() {
   useEffect(() => {
     loadPolicies();
     loadQdrantInfo();
-  }, [loadPolicies, loadQdrantInfo]);
+    loadRagProductsInfo();
+  }, [loadPolicies, loadQdrantInfo, loadRagProductsInfo]);
 
   const handleDelete = async (id: number, title: string) => {
     if (confirm(`Bạn có chắc muốn xóa chính sách "${title}"? Tất cả vector trên Qdrant cũng sẽ bị xóa vĩnh viễn.`)) {
@@ -271,38 +306,48 @@ export default function PoliciesPage() {
         }
       />
 
-      {/* Model & Qdrant Compact Info Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-50/90 border border-slate-200/80 rounded-xl text-xs">
-        <div className="flex items-center gap-2 text-slate-600 flex-wrap">
-          <Cpu className="w-4 h-4 text-sky-500" />
-          <span className="font-semibold text-slate-700">Model:</span>
-          <span className="font-mono text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
-            bkai-foundation-models/vietnamese-bi-encoder
-          </span>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            768 chiều
-          </span>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200">
-            Chunk: 200 từ (overlap 35 từ)
-          </span>
+      {/* Model & Qdrant Compact Info Strips (Policy BKAI + Product MiniLM) */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-50/90 border border-slate-200/80 rounded-xl text-xs">
+          <div className="flex items-center gap-2 text-slate-600 flex-wrap">
+            <Cpu className="w-4 h-4 text-sky-500" />
+            <span className="font-semibold text-slate-700">Chatbot RAG Chính sách:</span>
+            <span className="font-mono text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
+              bkai-foundation-models/vietnamese-bi-encoder
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              768 chiều
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200">
+              Chunk: 200 từ (overlap 35 từ)
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-slate-600">
+            <Database className="w-4 h-4 text-indigo-500" />
+            <span className="font-semibold text-slate-700">Qdrant:</span>
+            <span className="font-mono text-slate-800">policy_knowledge_base</span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-[#0099FF] border border-sky-200">
+              {qdrantPoints} points
+            </span>
+            <button
+              onClick={loadQdrantInfo}
+              disabled={loadingQdrant}
+              className="text-slate-400 hover:text-slate-700 transition-colors ml-0.5"
+              title="Tải lại số liệu Qdrant"
+            >
+              <RefreshCw className={`w-3 h-3 ${loadingQdrant ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 text-slate-600">
-          <Database className="w-4 h-4 text-indigo-500" />
-          <span className="font-semibold text-slate-700">Qdrant:</span>
-          <span className="font-mono text-slate-800">policy_knowledge_base</span>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-[#0099FF] border border-sky-200">
-            {qdrantPoints} points
-          </span>
-          <button
-            onClick={loadQdrantInfo}
-            disabled={loadingQdrant}
-            className="text-slate-400 hover:text-slate-700 transition-colors ml-0.5"
-            title="Tải lại số liệu Qdrant"
-          >
-            <RefreshCw className={`w-3 h-3 ${loadingQdrant ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
+        <RagProductsSyncCard
+          info={ragProductsInfo}
+          loading={loadingRagProducts}
+          syncing={syncingRagProducts}
+          onSync={handleSyncRagProducts}
+          onRefresh={loadRagProductsInfo}
+        />
       </div>
 
       {/* Stats Cards */}
@@ -588,17 +633,19 @@ export default function PoliciesPage() {
                               <RefreshCw className={`w-3.5 h-3.5 ${syncingId === p.id ? 'animate-spin' : ''}`} />
                             </Button>
 
-                            {/* Delete Vector from Qdrant */}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDeleteVector(p.id, p.title)}
-                              disabled={deletingVectorId === p.id}
-                              className="h-8 w-8 text-rose-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                              title="Xóa vector chính sách khỏi Qdrant"
-                            >
-                              <Database className={`w-3.5 h-3.5 ${deletingVectorId === p.id ? 'animate-spin' : ''}`} />
-                            </Button>
+                            {/* Delete Vector from Qdrant (chỉ hiển thị khi đã có vector trên Qdrant) */}
+                            {(p.embeddingStatus === 'SYNCED' || p.embeddingStatus === 'PARTIAL') && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleDeleteVector(p.id, p.title)}
+                                disabled={deletingVectorId === p.id}
+                                className="h-8 w-8 text-rose-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                                title="Xóa vector chính sách khỏi Qdrant"
+                              >
+                                <Database className={`w-3.5 h-3.5 ${deletingVectorId === p.id ? 'animate-spin' : ''}`} />
+                              </Button>
+                            )}
 
                             {/* Edit */}
                             <AdminEditButton

@@ -284,7 +284,9 @@ export default function CategoryPage() {
                         inactiveLabel="Mở lại"
                       />
                       <AdminEditButton onClick={() => openEditDialog(cat)} />
-                      <AdminDeleteButton onClick={() => handleDelete(cat.id)} />
+                      {cat.status !== 'DELETED' && (
+                        <AdminDeleteButton onClick={() => handleDelete(cat.id)} />
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

@@ -235,7 +235,9 @@ export default function BrandPage() {
                         inactiveLabel="Mở lại"
                       />
                       <AdminEditButton onClick={() => openEditDialog(brand)} />
-                      <AdminDeleteButton onClick={() => handleDelete(brand.id)} />
+                      {brand.status !== 'DELETED' && (
+                        <AdminDeleteButton onClick={() => handleDelete(brand.id)} />
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

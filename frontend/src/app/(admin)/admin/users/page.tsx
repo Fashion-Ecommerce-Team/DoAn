@@ -396,25 +396,29 @@ export default function UserPage() {
                     </TableCell>
                     <TableCell className="text-center space-x-1.5 whitespace-nowrap py-3">
                       <AdminViewButton onClick={() => openDetailModal(user)} />
-                      <AdminEditButton onClick={() => openEditForm(user)} />
-                      <AdminRoleButton onClick={() => openRoleDialog(user)} label="Phân quyền" />
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openPasswordDialog(user)}
-                        className="h-8 px-2 rounded-lg text-xs font-semibold text-slate-700 hover:text-slate-900 border-slate-200"
-                        title="Đổi mật khẩu"
-                      >
-                        <KeyRound className="w-3.5 h-3.5 mr-1 text-slate-500" />
-                        Mật khẩu
-                      </Button>
-                      <AdminToggleButton
-                        active={user.status === 'ACTIVE'}
-                        onToggle={() => handleUpdateStatus(user.id, user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
-                        activeLabel="Tạm khóa"
-                        inactiveLabel="Mở khóa"
-                      />
-                      <AdminDeleteButton onClick={() => handleDelete(user.id)} />
+                      {user.status !== 'DELETED' && (
+                        <>
+                          <AdminEditButton onClick={() => openEditForm(user)} />
+                          <AdminRoleButton onClick={() => openRoleDialog(user)} label="Phân quyền" />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openPasswordDialog(user)}
+                            className="h-8 px-2 rounded-lg text-xs font-semibold text-slate-700 hover:text-slate-900 border-slate-200"
+                            title="Đổi mật khẩu"
+                          >
+                            <KeyRound className="w-3.5 h-3.5 mr-1 text-slate-500" />
+                            Mật khẩu
+                          </Button>
+                          <AdminToggleButton
+                            active={user.status === 'ACTIVE'}
+                            onToggle={() => handleUpdateStatus(user.id, user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
+                            activeLabel="Tạm khóa"
+                            inactiveLabel="Mở khóa"
+                          />
+                          <AdminDeleteButton onClick={() => handleDelete(user.id)} />
+                        </>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

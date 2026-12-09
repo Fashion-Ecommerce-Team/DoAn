@@ -8,6 +8,8 @@ import {
   BatchSyncRequest,
   RetryFailedResult,
   MissingEmbeddingProduct,
+  RagProductsInfo,
+  RagProductsSyncResult,
 } from '../types';
 
 const BASE_URL = '/admin/embeddings';
@@ -73,5 +75,15 @@ export const getMissingEmbeddingProducts = async (page: number = 0, size: number
   params.append('size', size.toString());
   if (keyword) params.append('keyword', keyword);
   const response = await apiClient.get<ApiResponse<PageResponse<MissingEmbeddingProduct>>>(`${BASE_URL}/missing?${params.toString()}`);
+  return response.data.data;
+};
+
+export const getRagProductsInfo = async () => {
+  const response = await apiClient.get<ApiResponse<RagProductsInfo>>(`${BASE_URL}/rag-products/info`);
+  return response.data.data;
+};
+
+export const syncRagProducts = async () => {
+  const response = await apiClient.post<ApiResponse<RagProductsSyncResult>>(`${BASE_URL}/rag-products/sync`);
   return response.data.data;
 };
