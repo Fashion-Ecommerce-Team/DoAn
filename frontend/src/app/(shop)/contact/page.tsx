@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store';
 import { contactApi } from '@/features/shop/services/contact.api';
-import { MapPin, Phone, Mail, Clock, Send } from 'lucide-react';
+import { MapPin, Phone, Mail, Clock, Send, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function ContactPage() {
@@ -112,6 +112,35 @@ export default function ContactPage() {
                 <p className="mt-0.5 text-neutral-600">09:00 – 22:00 tất cả các ngày trong tuần</p>
               </div>
             </div>
+
+            {/* Kênh mạng xã hội: Facebook & TikTok */}
+            <div className="p-4 border border-neutral-200 bg-neutral-50/60 space-y-3">
+              <p className="font-bold uppercase text-neutral-900">Kết nối mạng xã hội</p>
+              <div className="flex flex-wrap gap-2.5">
+                <a
+                  href="https://www.facebook.com/seeme.vietnam"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-black text-white hover:bg-neutral-800 text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                    <path d="M9 8H6v4h3v12h5V12h3.642L18 8h-4V6.333C14 5.374 14.5 5 15.6 5H18V0h-3.808C10.597 0 9 1.583 9 4.615V8z" />
+                  </svg>
+                  Facebook
+                </a>
+                <a
+                  href="https://www.tiktok.com/@seeme.vietnam"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 border border-black bg-white text-black hover:bg-black hover:text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                  </svg>
+                  TikTok
+                </a>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -164,6 +193,40 @@ export default function ContactPage() {
               <Send size={14} /> {submitting ? 'Đang gửi...' : 'Gửi Tin Nhắn'}
             </button>
           </form>
+        </div>
+      </div>
+
+      {/* Bản đồ Google Maps cửa hàng */}
+      <div id="store-map" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <div className="border border-neutral-200">
+          <div className="px-5 py-4 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black uppercase tracking-wider text-neutral-900 flex items-center gap-2">
+                <MapPin size={16} /> Bản đồ chỉ đường cửa hàng SEEME®
+              </h2>
+              <p className="text-xs text-neutral-500 mt-0.5">
+                17 Bắc Hải, Phường 15, Quận 10, TP. Hồ Chí Minh
+              </p>
+            </div>
+            <a
+              href="https://maps.google.com/?q=17+Bac+Hai,+Phuong+15,+Quan+10,+Ho+Chi+Minh"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-black text-xs font-bold uppercase tracking-wider text-black hover:bg-black hover:text-white transition-colors"
+            >
+              Mở Google Maps <ExternalLink size={13} />
+            </a>
+          </div>
+          <div className="w-full h-[360px] sm:h-[420px] bg-neutral-100">
+            <iframe
+              title="Bản đồ chỉ đường SEEME Flagship Store"
+              src="https://maps.google.com/maps?q=17+Bac+Hai,+Phuong+15,+Quan+10,+Ho+Chi+Minh&t=&z=16&ie=UTF8&iwloc=&output=embed"
+              className="w-full h-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+            />
+          </div>
         </div>
       </div>
     </div>

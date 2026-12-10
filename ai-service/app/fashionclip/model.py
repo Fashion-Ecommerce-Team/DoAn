@@ -40,7 +40,7 @@ class FashionClipModel:
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         })
 
-        # Optional tuned KD projection weights (lambda=1.2, beta=0.22, k_svd=96)
+        # Optional tuned KD projection weights (lambda=0.001, beta=0.80, k_svd=384)
         self.kd_img_proj: Optional[np.ndarray] = None
         self.kd_txt_proj: Optional[np.ndarray] = None
         self._load_kd_projection_weights()
@@ -49,6 +49,10 @@ class FashionClipModel:
         self.product_vectors: Dict[int, np.ndarray] = {}
         self.product_metadata: Dict[int, ProductItem] = {}
         self._load_cache()
+
+        # Zero-shot fashion domain guard prompt vectors (lazy-cached)
+        self._fashion_prompt_vecs: Optional[np.ndarray] = None
+        self._non_fashion_prompt_vecs: Optional[np.ndarray] = None
 
     def _load_kd_projection_weights(self):
         """Tự động nạp trọng số projection sau tuning (kd_projection_weights.npz) nếu tồn tại."""
@@ -321,8 +325,46 @@ class FashionClipModel:
 
         return results
 
+    def _ensure_domain_prompts(self):
+        """Mã hóa một lần các prompt zero-shot để nhận diện ảnh thuộc miền thời trang hay ngoài miền."""
+        if self._fashion_prompt_vecs is not None and self._non_fashion_prompt_vecs is not None:
+            return
+
+        fashion_prompts = [
+            "a photo of fashion clothing, shirt, t-shirt, polo, jacket, hoodie, sweater, dress, skirt, pants, jeans, shorts, or apparel",
+            "a photo of shoes, sneakers, sandals, heels, boots, flip flops, or footwear",
+            "a photo of a fashion accessory, wristwatch, handbag, backpack, wallet, sunglasses, cap, hat, belt, tie, scarf, or jewelry",
+        ]
+        non_fashion_prompts = [
+            "a photo of a motorcycle, scooter, car, truck, bicycle, or vehicle",
+            "a photo of food, drink, meal, fruit, vegetable, or dish",
+            "a photo of an animal, dog, cat, bird, fish, or wildlife",
+            "a photo of a building, house, street landscape, mountain, tree, or nature scenery",
+            "a photo of a smartphone, laptop, computer, camera, television, or electronic device",
+            "a photo of furniture, chair, table, sofa, bed, or home appliance",
+        ]
+
+        self._fashion_prompt_vecs = np.stack([self.encode_text(p) for p in fashion_prompts], axis=0)
+        self._non_fashion_prompt_vecs = np.stack([self.encode_text(p) for p in non_fashion_prompts], axis=0)
+
+    def check_fashion_domain(self, image_vec: np.ndarray, margin_threshold: float = -0.015) -> Tuple[bool, float, float]:
+        """Kiểm tra zero-shot xem ảnh có thuộc miền thời trang/phụ kiện hay là vật thể ngoài miền (xe cộ, động vật, đồ ăn...)."""
+        try:
+            self._ensure_domain_prompts()
+            f_score = float(np.max(self._fashion_prompt_vecs @ image_vec))
+            nf_score = float(np.max(self._non_fashion_prompt_vecs @ image_vec))
+            is_fashion = (f_score - nf_score) >= margin_threshold
+            return is_fashion, round(f_score, 4), round(nf_score, 4)
+        except Exception as e:
+            logger.warning(f"Lỗi kiểm tra miền thời trang (mặc định cho phép): {e}")
+            return True, 0.0, 0.0
+
     def search_by_image(self, image: Image.Image, candidate_ids: Optional[List[int]] = None, top_k: int = 20) -> List[SearchResultItem]:
         query_vec = self.encode_image(image)
+        is_fashion, f_score, nf_score = self.check_fashion_domain(query_vec)
+        if not is_fashion:
+            logger.info(f"Bỏ qua ảnh ngoài miền thời trang (fashion={f_score}, non_fashion={nf_score})")
+            return []
         return self.search_by_vector(query_vec, candidate_ids, top_k)
 
     def search_by_text(self, text: str, candidate_ids: Optional[List[int]] = None, top_k: int = 20) -> List[SearchResultItem]:
@@ -338,6 +380,11 @@ class FashionClipModel:
         top_k: int = 20
     ) -> List[SearchResultItem]:
         img_vec = self.encode_image(image) if image is not None else None
+        if img_vec is not None:
+            is_fashion, f_score, nf_score = self.check_fashion_domain(img_vec)
+            if not is_fashion:
+                logger.info(f"Bỏ qua tìm kiếm hybrid vì ảnh ngoài miền thời trang (fashion={f_score}, non_fashion={nf_score})")
+                return []
         txt_vec = self.encode_text(text) if (text and text.strip()) else None
 
         if img_vec is not None and txt_vec is not None:

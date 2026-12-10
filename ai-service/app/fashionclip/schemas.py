@@ -18,6 +18,9 @@ class ImageEmbedResponse(BaseModel):
     success: bool = True
     dimension: int = 512
     embedding: List[float]
+    isFashion: bool = True
+    fashionScore: Optional[float] = None
+    nonFashionScore: Optional[float] = None
 
 class ImageUrlBatchEmbedRequest(BaseModel):
     imageUrls: List[str] = Field(..., description="Danh sách URL hình ảnh cần mã hóa theo batch")

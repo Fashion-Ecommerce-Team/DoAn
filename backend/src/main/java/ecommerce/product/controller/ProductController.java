@@ -79,7 +79,7 @@ public class ProductController {
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "imageUrl", required = false) String imageUrl,
             @RequestParam(value = "keyword", required = false) String keyword,
-            @RequestParam(value = "imageWeight", required = false, defaultValue = "0.7") Double imageWeight,
+            @RequestParam(value = "imageWeight", required = false, defaultValue = "0.65") Double imageWeight,
             @ModelAttribute ProductFilterRequest filter,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         String email = resolveEmail(userDetails);

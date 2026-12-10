@@ -20,6 +20,13 @@ import { toast } from 'sonner';
 import { VISUAL_SEARCH_STORAGE_KEY, VisualSearchState } from '@/features/shop/services/searchStorage';
 
 const PAGE_SIZE = 24;
+const HYBRID_IMAGE_WEIGHT = 0.6;
+
+const dataUrlToFile = async (dataUrl: string, filename = 'query.png'): Promise<File> => {
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  return new File([blob], filename, { type: blob.type || 'image/png' });
+};
 
 const SORT_OPTIONS = [
   { label: 'Mới nhất', sortBy: 'createdAt', sortDir: 'desc' as const },
@@ -131,9 +138,79 @@ function SearchResultsContent() {
     setProducts(visualAllResults.slice(start, start + PAGE_SIZE));
   }, [mode, visualAllResults, currentPage]);
 
-  const handleSubmitTextSearch = (e: React.FormEvent) => {
+  const runVisualSearchOnPage = useCallback(
+    async (file: File, extraKeyword: string) => {
+      setLoading(true);
+      try {
+        const previewDataUrl = await new Promise<string | null>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+        });
+
+        const formData = new FormData();
+        formData.append('file', file);
+        const kw = extraKeyword.trim();
+        const nextMode: 'image' | 'hybrid' = kw ? 'hybrid' : 'image';
+        let endpoint = '/products/search/image?size=100';
+        if (kw) {
+          endpoint = '/products/search/hybrid?size=100';
+          formData.append('keyword', kw);
+          formData.append('imageWeight', HYBRID_IMAGE_WEIGHT.toString());
+        }
+
+        const response = await apiClient.post<ApiResponse<PageResponse<ProductSummary>>>(
+          endpoint,
+          formData,
+          { headers: { 'Content-Type': 'multipart/form-data' } }
+        );
+        const results = response.data?.data?.content || [];
+
+        const state: VisualSearchState = {
+          mode: nextMode,
+          keyword: kw || undefined,
+          previewDataUrl,
+          results,
+          totalElements: results.length,
+        };
+        sessionStorage.setItem(VISUAL_SEARCH_STORAGE_KEY, JSON.stringify(state));
+        setVisualAllResults(results);
+        setVisualPreview(previewDataUrl);
+        setTotalElements(results.length);
+        setTotalPages(Math.max(1, Math.ceil(results.length / PAGE_SIZE)));
+        setCurrentPage(0);
+
+        const targetUrl = kw
+          ? `/search?mode=hybrid&keyword=${encodeURIComponent(kw)}&ts=${Date.now()}`
+          : `/search?mode=image&ts=${Date.now()}`;
+        router.push(targetUrl);
+        if (results.length > 0) {
+          toast.success(`Đã tìm thấy ${results.length} sản phẩm phù hợp!`);
+        } else {
+          toast.info('Không tìm thấy sản phẩm thời trang nào phù hợp với hình ảnh này!');
+        }
+      } catch {
+        toast.error('Không thể tìm kiếm bằng hình ảnh, vui lòng thử lại!');
+      } finally {
+        setLoading(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    },
+    [router]
+  );
+
+  const handleSubmitTextSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = inputKeyword.trim();
+
+    // Nếu đang có ảnh truy vấn, cho phép nhập thêm mô tả và kết hợp tìm kiếm (Hybrid)
+    if (mode !== 'text' && visualPreview) {
+      const file = await dataUrlToFile(visualPreview, 'visual-query.png');
+      await runVisualSearchOnPage(file, q);
+      return;
+    }
+
     if (!q) return;
     router.push(`/search?keyword=${encodeURIComponent(q)}`);
   };
@@ -145,56 +222,26 @@ function SearchResultsContent() {
       toast.error('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WEBP)!');
       return;
     }
+    await runVisualSearchOnPage(file, inputKeyword);
+  };
 
-    setLoading(true);
-    try {
-      const previewDataUrl = await new Promise<string | null>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(file);
-      });
-
-      const formData = new FormData();
-      formData.append('file', file);
-      const kw = inputKeyword.trim();
-      const nextMode: 'image' | 'hybrid' = kw ? 'hybrid' : 'image';
-      let endpoint = '/products/search/image?size=100';
-      if (kw) {
-        endpoint = '/products/search/hybrid?size=100';
-        formData.append('keyword', kw);
-        formData.append('imageWeight', '0.6');
-      }
-
-      const response = await apiClient.post<ApiResponse<PageResponse<ProductSummary>>>(endpoint, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      const results = response.data?.data?.content || [];
-
-      const state: VisualSearchState = {
-        mode: nextMode,
-        keyword: kw || undefined,
-        previewDataUrl,
-        results,
-        totalElements: results.length,
-      };
-      sessionStorage.setItem(VISUAL_SEARCH_STORAGE_KEY, JSON.stringify(state));
-      setVisualAllResults(results);
-      setVisualPreview(previewDataUrl);
-      setTotalElements(results.length);
-      setTotalPages(Math.max(1, Math.ceil(results.length / PAGE_SIZE)));
-      setCurrentPage(0);
-
-      const targetUrl = kw
-        ? `/search?mode=hybrid&keyword=${encodeURIComponent(kw)}`
-        : `/search?mode=image&ts=${Date.now()}`;
-      router.push(targetUrl);
-      toast.success(`Đã tìm thấy ${results.length} sản phẩm phù hợp với hình ảnh!`);
-    } catch {
-      toast.error('Không thể tìm kiếm bằng hình ảnh, vui lòng thử lại!');
-    } finally {
-      setLoading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+  const handleInputPaste = async (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgItem = items.find((item) => item.type.startsWith('image/'));
+    const pastedFile =
+      imgItem?.getAsFile() ||
+      Array.from(e.clipboardData?.files || []).find((f) => f.type.startsWith('image/')) ||
+      null;
+    if (pastedFile) {
+      e.preventDefault();
+      const namedFile =
+        pastedFile.name && pastedFile.name.trim()
+          ? pastedFile
+          : new File([pastedFile], `clipboard-${Date.now()}.png`, {
+              type: pastedFile.type || 'image/png',
+            });
+      toast.info('Đang tìm sản phẩm từ ảnh vừa dán...');
+      await runVisualSearchOnPage(namedFile, inputKeyword);
     }
   };
 
@@ -240,7 +287,12 @@ function SearchResultsContent() {
                 type="text"
                 value={inputKeyword}
                 onChange={(e) => setInputKeyword(e.target.value)}
-                placeholder="Tìm kiếm sản phẩm..."
+                onPaste={handleInputPaste}
+                placeholder={
+                  mode !== 'text' && visualPreview
+                    ? 'Nhập thêm mô tả cho ảnh (hoặc dán ảnh mới Ctrl+V)...'
+                    : 'Tìm sản phẩm hoặc dán ảnh (Ctrl+V)...'
+                }
                 className="w-full py-2.5 pl-10 pr-32 text-xs bg-white border border-neutral-300 rounded-xs focus:outline-none focus:border-black"
               />
               <div className="absolute right-1.5 flex items-center gap-1">
@@ -289,10 +341,17 @@ function SearchResultsContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => router.push('/products')}
-                  className="px-3 py-1.5 text-xs font-semibold text-neutral-600 hover:text-black flex items-center gap-1 cursor-pointer"
+                  onClick={() => {
+                    sessionStorage.removeItem(VISUAL_SEARCH_STORAGE_KEY);
+                    if (inputKeyword.trim()) {
+                      router.push(`/search?keyword=${encodeURIComponent(inputKeyword.trim())}`);
+                    } else {
+                      router.push('/products');
+                    }
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold text-red-600 hover:underline flex items-center gap-1 cursor-pointer"
                 >
-                  <X size={13} /> Xem toàn bộ cửa hàng
+                  <X size={13} /> Bỏ ảnh tìm kiếm
                 </button>
               </div>
             </div>
