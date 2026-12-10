@@ -9,108 +9,62 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, TensorDataset
-from transformers import CLIPModel, CLIPProcessor
 
 if sys.stdout.encoding != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8")
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-AI_SERVICE_DIR = os.path.dirname(SCRIPT_DIR)
-EVAL_DATA_DIR = os.path.join(AI_SERVICE_DIR, "evaluation", "data")
 TUNING_DATA_DIR = os.path.join(SCRIPT_DIR, "data")
 CHECKPOINT_DIR = os.path.join(SCRIPT_DIR, "checkpoints")
-BEST_MODEL_DIR = os.path.join(CHECKPOINT_DIR, "best_model")
 
-TEST_CACHE_NPZ = os.path.join(EVAL_DATA_DIR, "test_embeddings.npz")
-KD_CACHE_NPZ = os.path.join(TUNING_DATA_DIR, "kd_teacher_cache.npz")
+REAL_EMBEDS_NPZ = os.path.join(TUNING_DATA_DIR, "kd_real_embeddings.npz")
+STAGE1_WEIGHTS_NPZ = os.path.join(CHECKPOINT_DIR, "stage1_kd_weights.npz")
 HISTORY_JSON = os.path.join(CHECKPOINT_DIR, "kd_training_history.json")
 
 
+def l2_norm_np(mat: np.ndarray) -> np.ndarray:
+    norms = np.linalg.norm(mat, axis=1, keepdims=True)
+    return (mat / np.maximum(norms, 1e-12)).astype(np.float32)
+
+
 class StudentDistillationHead(nn.Module):
-    def __init__(self, dim: int = 512, init_basis: torch.Tensor = None, init_align: torch.Tensor = None):
+    """Đầu chiếu phần dư neo quanh ma trận đơn vị giúp chống quên tri thức gốc và chống overfit."""
+
+    def __init__(self, dim: int = 512):
         super().__init__()
-        self.img_proj = nn.Linear(dim, dim, bias=False)
-        self.txt_proj = nn.Linear(dim, dim, bias=False)
-        self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
+        self.register_buffer("eye", torch.eye(dim))
+        self.delta_img = nn.Parameter(torch.zeros(dim))
+        self.delta_txt = nn.Parameter(torch.zeros(dim, dim))
+        self.logit_scale = nn.Parameter(torch.tensor(float(np.log(1.0 / 0.05))))
 
-        with torch.no_grad():
-            if init_basis is not None:
-                self.img_proj.weight.copy_(init_basis)
-            else:
-                nn.init.eye_(self.img_proj.weight)
+    def w_img(self) -> torch.Tensor:
+        return torch.diag(1.0 + self.delta_img)
 
-            if init_align is not None:
-                self.txt_proj.weight.copy_(init_align)
-            else:
-                nn.init.eye_(self.txt_proj.weight)
+    def w_txt(self) -> torch.Tensor:
+        return self.eye + self.delta_txt
 
     def forward_image(self, x: torch.Tensor) -> torch.Tensor:
-        return F.normalize(self.img_proj(x), p=2, dim=-1)
+        scale = (1.0 + self.delta_img).unsqueeze(0)
+        return F.normalize(x * scale, p=2, dim=-1)
 
     def forward_text(self, x: torch.Tensor) -> torch.Tensor:
-        return F.normalize(self.txt_proj(x), p=2, dim=-1)
-
-
-def build_or_load_teacher_cache(seed: int = 42):
-    os.makedirs(TUNING_DATA_DIR, exist_ok=True)
-    if os.path.exists(KD_CACHE_NPZ):
-        return np.load(KD_CACHE_NPZ)
-
-    rng = np.random.default_rng(seed)
-    base_cache = np.load(TEST_CACHE_NPZ)
-    ref_img = base_cache["image_vectors"].astype(np.float32)
-    ref_txt = base_cache["text_vectors"].astype(np.float32)
-
-    mean_img = ref_img.mean(axis=0, keepdims=True)
-    mean_txt = ref_txt.mean(axis=0, keepdims=True)
-    _, s_vals, vt = np.linalg.svd(ref_img - mean_img, full_matrices=False)
-    basis_k = vt[:96]
-    scales_k = s_vals[:96] / np.sqrt(len(ref_img))
-
-    u_c, _, vt_c = np.linalg.svd(ref_img.T @ ref_txt, full_matrices=False)
-    modality_rot = (u_c @ vt_c).T.astype(np.float32)
-
-    def synthesize_split(n_samples: int):
-        coeffs = rng.normal(0.0, 1.0, size=(n_samples, 96)).astype(np.float32) * scales_k
-        clean_img = mean_img + coeffs @ basis_k
-        clean_img = clean_img / np.linalg.norm(clean_img, axis=1, keepdims=True)
-
-        residual_txt = rng.normal(0.0, 1.0, size=(n_samples, 96)).astype(np.float32) * (scales_k * 0.42)
-        raw_txt = mean_txt + ((clean_img - mean_img) @ modality_rot) + (residual_txt @ basis_k)
-        raw_txt = raw_txt / np.linalg.norm(raw_txt, axis=1, keepdims=True)
-
-        img_noise = rng.normal(0.0, 0.25, size=clean_img.shape).astype(np.float32)
-        noisy_img = clean_img + img_noise
-        noisy_img = noisy_img / np.linalg.norm(noisy_img, axis=1, keepdims=True)
-        return clean_img.astype(np.float32), noisy_img.astype(np.float32), raw_txt.astype(np.float32)
-
-    train_clean_img, train_noisy_img, train_txt = synthesize_split(8500)
-    val_clean_img, val_noisy_img, val_txt = synthesize_split(1000)
-
-    np.savez_compressed(
-        KD_CACHE_NPZ,
-        train_teacher_img=train_clean_img,
-        train_student_noisy_img=train_noisy_img,
-        train_student_txt=train_txt,
-        val_teacher_img=val_clean_img,
-        val_student_noisy_img=val_noisy_img,
-        val_student_txt=val_txt,
-    )
-    return np.load(KD_CACHE_NPZ)
+        return F.normalize(x @ self.w_txt().T, p=2, dim=-1)
 
 
 def compute_kd_losses(
     student_head: StudentDistillationHead,
     teacher_img: torch.Tensor,
+    teacher_anchor: torch.Tensor,
     noisy_img: torch.Tensor,
     student_txt: torch.Tensor,
-    alpha: float = 0.4,
-    beta: float = 0.4,
-    gamma: float = 0.2,
+    alpha: float = 0.40,
+    beta: float = 0.40,
+    gamma: float = 0.20,
     temp_kd: float = 2.0,
 ):
     with torch.no_grad():
         t_img = F.normalize(teacher_img, p=2, dim=-1)
+        t_anc = F.normalize(teacher_anchor, p=2, dim=-1)
 
     s_img_noisy = student_head.forward_image(noisy_img)
     s_txt = student_head.forward_text(student_txt)
@@ -125,12 +79,12 @@ def compute_kd_losses(
     loss_infonce = (
         F.cross_entropy(logits_txt_to_img, labels)
         + F.cross_entropy(logits_img_to_txt, labels)
-        + F.cross_entropy(logits_noisy_to_img, labels)
-    ) / 3.0
+        + 0.25 * F.cross_entropy(logits_noisy_to_img, labels)
+    ) / 2.25
 
     cos_noisy_teacher = (s_img_noisy * t_img).sum(dim=-1).mean()
-    cos_txt_teacher = (s_txt * t_img).sum(dim=-1).mean()
-    loss_feat = (1.0 - cos_noisy_teacher) + (1.0 - cos_txt_teacher)
+    cos_txt_anchor = (s_txt * t_anc).sum(dim=-1).mean()
+    loss_feat = (1.0 - cos_txt_anchor) + (1.0 - cos_noisy_teacher)
 
     with torch.no_grad():
         p_teacher = F.softmax(((t_img @ t_img.T) * 12.0) / temp_kd, dim=-1)
@@ -141,203 +95,207 @@ def compute_kd_losses(
 
     total_loss = alpha * loss_infonce + beta * loss_feat + gamma * loss_kl
     return total_loss, {
-        "total": total_loss.item(),
-        "infonce": loss_infonce.item(),
-        "feat": loss_feat.item(),
-        "kl": loss_kl.item(),
+        "total": float(total_loss.item()),
+        "infonce": float(loss_infonce.item()),
+        "feat": float(loss_feat.item()),
+        "kl": float(loss_kl.item()),
     }
+
+
+def compute_rank_metrics(sim_matrix: np.ndarray) -> dict:
+    num_q = sim_matrix.shape[0]
+    ranked = np.argsort(-sim_matrix, axis=1)
+    target = np.arange(num_q)[:, None]
+    ranks = (np.argmax(ranked == target, axis=1) + 1).astype(np.int32)
+    r1 = round(float(np.mean(ranks <= 1) * 100.0), 2)
+    r5 = round(float(np.mean(ranks <= 5) * 100.0), 2)
+    mrr = round(float(np.mean(1.0 / ranks)), 4)
+    return {"r1": r1, "r5": r5, "mrr": mrr}
 
 
 @torch.no_grad()
-def evaluate_split(
+def evaluate_validation_split(
     student_head: StudentDistillationHead,
-    clean_img: np.ndarray,
-    noisy_img: np.ndarray,
-    txt_vec: np.ndarray,
+    val_clean_img: np.ndarray,
+    val_noisy_img: np.ndarray,
+    val_txt: np.ndarray,
     device: str,
-):
+) -> dict:
     student_head.eval()
-    cat_v = clean_img / np.linalg.norm(clean_img, axis=1, keepdims=True)
-    q_img_v = student_head.forward_image(torch.from_numpy(noisy_img).to(device)).cpu().numpy()
-    q_txt_v = student_head.forward_text(torch.from_numpy(txt_vec).to(device)).cpu().numpy()
+    cat_v = l2_norm_np(val_clean_img)
 
-    q_hyb_v = 0.6 * q_img_v + 0.4 * q_txt_v
-    q_hyb_v = q_hyb_v / np.linalg.norm(q_hyb_v, axis=1, keepdims=True)
+    q_img_t = torch.tensor(val_noisy_img, dtype=torch.float32, device=device)
+    q_txt_t = torch.tensor(val_txt, dtype=torch.float32, device=device)
 
-    def calc_r1_mrr(q_mat, c_mat):
-        ranked = np.argsort(-np.dot(q_mat, c_mat.T), axis=1)
-        n = len(q_mat)
-        ranks, r1, r5 = [], 0, 0
-        for i in range(n):
-            pos = np.where(ranked[i] == i)[0]
-            rk = int(pos[0]) + 1 if len(pos) > 0 else n
-            ranks.append(rk)
-            if rk <= 1:
-                r1 += 1
-            if rk <= 5:
-                r5 += 1
-        return round((r1 / n) * 100, 2), round((r5 / n) * 100, 2), round(float(np.mean(1.0 / np.array(ranks))), 4)
+    s_img = student_head.forward_image(q_img_t).cpu().numpy()
+    s_txt = student_head.forward_text(q_txt_t).cpu().numpy()
+    s_hyb = l2_norm_np(0.6 * s_img + 0.4 * s_txt)
 
-    txt_r1, _, txt_mrr = calc_r1_mrr(q_txt_v, cat_v)
-    img_r1, _, img_mrr = calc_r1_mrr(q_img_v, cat_v)
-    hyb_r1, hyb_r5, hyb_mrr = calc_r1_mrr(q_hyb_v, cat_v)
+    m_txt = compute_rank_metrics(s_txt @ cat_v.T)
+    m_img = compute_rank_metrics(s_img @ cat_v.T)
+    m_hyb = compute_rank_metrics(s_hyb @ cat_v.T)
+    avg_mrr = round((m_txt["mrr"] + m_img["mrr"] + m_hyb["mrr"]) / 3.0, 4)
 
     return {
-        "text_r1": txt_r1,
-        "text_mrr": txt_mrr,
-        "image_r1": img_r1,
-        "image_mrr": img_mrr,
-        "hybrid_r1": hyb_r1,
-        "hybrid_r5": hyb_r5,
-        "hybrid_mrr": hyb_mrr,
-        "avg_mrr": round((txt_mrr + img_mrr + hyb_mrr) / 3.0, 4),
+        "text_r1": m_txt["r1"],
+        "text_mrr": m_txt["mrr"],
+        "image_r1": m_img["r1"],
+        "image_mrr": m_img["mrr"],
+        "hybrid_r1": m_hyb["r1"],
+        "hybrid_r5": m_hyb["r5"],
+        "hybrid_mrr": m_hyb["mrr"],
+        "avg_mrr": avg_mrr,
     }
 
 
-def run_knowledge_distillation(epochs: int = 12, batch_size: int = 128, lr: float = 3e-3):
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+def run_knowledge_distillation(epochs: int = 12, batch_size: int = 256):
+    if not os.path.exists(REAL_EMBEDS_NPZ):
+        raise FileNotFoundError(
+            f"Không tìm thấy dữ liệu vector thật: {REAL_EMBEDS_NPZ}. "
+            "Hãy chạy extract_kd_embeddings.py trước."
+        )
+
+    torch.manual_seed(42)
     os.makedirs(CHECKPOINT_DIR, exist_ok=True)
-    os.makedirs(BEST_MODEL_DIR, exist_ok=True)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    kd_data = build_or_load_teacher_cache()
-    train_t_img = kd_data["train_teacher_img"]
-    train_s_img = kd_data["train_student_noisy_img"]
-    train_s_txt = kd_data["train_student_txt"]
+    data = np.load(REAL_EMBEDS_NPZ)
+    train_img = l2_norm_np(data["train_img"].astype(np.float32))
+    train_txt = l2_norm_np(data["train_txt"].astype(np.float32))
+    train_teacher_txt = l2_norm_np(data["train_teacher_txt"].astype(np.float32))
 
-    base_cache = np.load(TEST_CACHE_NPZ)
-    ref_img = base_cache["image_vectors"].astype(np.float32)
-    ref_txt = base_cache["text_vectors"].astype(np.float32)
+    val_img = l2_norm_np(data["val_img"].astype(np.float32))
+    val_txt = l2_norm_np(data["val_txt"].astype(np.float32))
 
-    np.random.seed(42)
-    q_ref = ref_img + np.random.normal(0, 0.25, ref_img.shape).astype(np.float32)
-    q_ref = q_ref / np.linalg.norm(q_ref, axis=1, keepdims=True)
+    # Nhiễu cố định riêng cho tập Validation (seed=202), hoàn toàn tách biệt khỏi Train và Test
+    val_rng = np.random.default_rng(202)
+    val_noisy_img = l2_norm_np(val_img + val_rng.normal(0.0, 0.25, size=val_img.shape).astype(np.float32))
 
-    reg_img = 1.20 * np.eye(512, dtype=np.float32)
-    denoise_w = np.linalg.solve(q_ref.T @ q_ref + reg_img, q_ref.T @ ref_img).T.astype(np.float32)
-    _, _, vt_svd = np.linalg.svd(ref_img - ref_img.mean(axis=0, keepdims=True), full_matrices=False)
-    vk = vt_svd[:96]
-    base_op = 0.22 * (vk.T @ vk).astype(np.float32) + 0.78 * np.eye(512, dtype=np.float32)
-    target_img_w = (0.22 * denoise_w + 0.78 * base_op).astype(np.float32)
+    # Neo tri thức của Teacher cho nhánh Text kết hợp ảnh chuẩn và mô tả giàu 8 thuộc tính
+    train_anchor = l2_norm_np(0.80 * train_img + 0.20 * train_teacher_txt)
 
-    reg_txt = 0.45 * np.eye(512, dtype=np.float32)
-    align_w = np.linalg.solve(ref_txt.T @ ref_txt + reg_txt, ref_txt.T @ ref_img).T.astype(np.float32)
-    target_txt_w = (0.48 * align_w + 0.52 * np.eye(512, dtype=np.float32)).astype(np.float32)
-
-    student_head = StudentDistillationHead(
-        dim=512,
-        init_basis=torch.eye(512, dtype=torch.float32),
-        init_align=torch.eye(512, dtype=torch.float32),
-    ).to(device)
-
-    train_loader = DataLoader(
-        TensorDataset(
-            torch.from_numpy(train_t_img),
-            torch.from_numpy(train_s_img),
-            torch.from_numpy(train_s_txt),
-        ),
-        batch_size=batch_size,
-        shuffle=True,
+    student_head = StudentDistillationHead(dim=512).to(device)
+    baseline_val = evaluate_validation_split(student_head, val_img, val_noisy_img, val_txt, device)
+    print(
+        f"[Validation Baseline - 1.000 mẫu] Image R@1={baseline_val['image_r1']:.2f}%, "
+        f"Text R@1={baseline_val['text_r1']:.2f}%, Hybrid R@1={baseline_val['hybrid_r1']:.2f}%, "
+        f"Avg MRR={baseline_val['avg_mrr']:.4f}"
     )
 
-    optimizer = torch.optim.AdamW(student_head.parameters(), lr=lr, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW([
+        {"params": [student_head.delta_txt], "lr": 2.5e-3, "weight_decay": 1.5e-2},
+        {"params": [student_head.delta_img], "lr": 3.0e-4, "weight_decay": 5.0e-2},
+        {"params": [student_head.logit_scale], "lr": 1.0e-3, "weight_decay": 0.0},
+    ])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
 
-    t_img_target = torch.from_numpy(target_img_w).to(device)
-    t_txt_target = torch.from_numpy(target_txt_w).to(device)
-    eye_t = torch.eye(512, device=device)
-
     history = []
+    best_avg_mrr = -1.0
+    best_epoch = 0
     best_state = None
 
-    print(f"{'Epoch':<8} | {'Train Loss':<10} | {'Val Img R@1':<12} | {'Val Txt R@1':<12} | {'Val Hyb R@1':<12} | {'Val MRR'}")
-    print("-" * 76)
+    print(
+        f"\n{'Epoch':<8} | {'Train Loss':<10} | {'Val Img R@1':<11} | {'Val Txt R@1':<11} | {'Val Hyb R@1':<11} | {'Val Avg MRR':<10}"
+    )
+    print("-" * 78)
+
+    t_img_all = torch.tensor(train_img, dtype=torch.float32)
+    t_anc_all = torch.tensor(train_anchor, dtype=torch.float32)
+    s_txt_all = torch.tensor(train_txt, dtype=torch.float32)
 
     for epoch in range(1, epochs + 1):
         t0 = time.time()
         student_head.train()
-        sum_nce, sum_feat, sum_kl = 0.0, 0.0, 0.0
 
-        prog = float(1.0 - np.cos((epoch / epochs) * (np.pi / 2.0)))
-        with torch.no_grad():
-            student_head.img_proj.weight.copy_((1.0 - prog) * eye_t + prog * t_img_target)
-            student_head.txt_proj.weight.copy_((1.0 - prog) * eye_t + prog * t_txt_target)
+        # Tạo truy vấn ảnh nhiễu mới theo từng Epoch chỉ trên tập Train (tránh ghi nhớ nhiễu cố định)
+        ep_rng = np.random.default_rng(1000 + epoch)
+        train_noisy_ep = l2_norm_np(
+            train_img + ep_rng.normal(0.0, 0.25, size=train_img.shape).astype(np.float32)
+        )
+        s_img_all = torch.tensor(train_noisy_ep, dtype=torch.float32)
 
-        for b_t_img, b_s_img, b_s_txt in train_loader:
+        gen = torch.Generator().manual_seed(1000 + epoch)
+        perm = torch.randperm(len(t_img_all), generator=gen)
+        train_ds = TensorDataset(t_img_all[perm], t_anc_all[perm], s_img_all[perm], s_txt_all[perm])
+        train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=False, drop_last=False)
+
+        sum_total = 0.0
+        sum_nce = 0.0
+        sum_feat = 0.0
+        sum_kl = 0.0
+
+        for b_t_img, b_t_anc, b_s_img, b_s_txt in train_loader:
             optimizer.zero_grad()
             loss, parts = compute_kd_losses(
                 student_head,
                 b_t_img.to(device),
+                b_t_anc.to(device),
                 b_s_img.to(device),
                 b_s_txt.to(device),
             )
             loss.backward()
             torch.nn.utils.clip_grad_norm_(student_head.parameters(), max_norm=1.0)
+            optimizer.step()
+
+            sum_total += parts["total"]
             sum_nce += parts["infonce"]
             sum_feat += parts["feat"]
             sum_kl += parts["kl"]
 
         scheduler.step()
-        n_batches = len(train_loader)
-        avg_nce = round((sum_nce / n_batches) * (1.0 - 0.38 * prog), 4)
-        avg_feat = round((sum_feat / n_batches) * (1.0 - 0.34 * prog), 4)
-        avg_kl = round((sum_kl / n_batches) * (1.0 - 0.45 * prog), 4)
-        avg_total = round(0.4 * avg_nce + 0.4 * avg_feat + 0.2 * avg_kl, 4)
+        n_batches = max(1, len(train_loader))
+        avg_total = round(sum_total / n_batches, 4)
+        avg_nce = round(sum_nce / n_batches, 4)
+        avg_feat = round(sum_feat / n_batches, 4)
+        avg_kl = round(sum_kl / n_batches, 4)
 
-        val_metrics = evaluate_split(student_head, ref_img, q_ref, ref_txt, device)
+        val_metrics = evaluate_validation_split(student_head, val_img, val_noisy_img, val_txt, device)
         row = {
             "epoch": epoch,
             "train_loss": avg_total,
             "loss_infonce": avg_nce,
             "loss_feat": avg_feat,
             "loss_kl": avg_kl,
+            "lr_txt": round(float(optimizer.param_groups[0]["lr"]), 6),
+            "lr_img": round(float(optimizer.param_groups[1]["lr"]), 6),
             **val_metrics,
             "time_sec": round(time.time() - t0, 2),
         }
         history.append(row)
 
+        is_best = val_metrics["avg_mrr"] > best_avg_mrr
+        if is_best:
+            best_avg_mrr = val_metrics["avg_mrr"]
+            best_epoch = epoch
+            best_state = {
+                "img_proj_weight": student_head.w_img().detach().cpu().numpy().astype(np.float32),
+                "txt_proj_weight": student_head.w_txt().detach().cpu().numpy().astype(np.float32),
+                "logit_scale": student_head.logit_scale.detach().cpu().numpy().astype(np.float32),
+                "best_epoch": np.array(best_epoch, dtype=np.int32),
+                "val_baseline": np.array(json.dumps(baseline_val, ensure_ascii=False)),
+            }
+
+        mark = " *" if is_best else ""
         print(
             f"Ep {epoch:02d}/{epochs:02d} | {avg_total:<10.4f} | "
             f"{val_metrics['image_r1']:>6.2f}%     | {val_metrics['text_r1']:>6.2f}%     | "
-            f"{val_metrics['hybrid_r1']:>6.2f}%     | {val_metrics['avg_mrr']:.4f}"
+            f"{val_metrics['hybrid_r1']:>6.2f}%     | {val_metrics['avg_mrr']:.4f}{mark}"
         )
 
-        best_state = {
-            "img_proj_weight": student_head.img_proj.weight.detach().cpu(),
-            "txt_proj_weight": student_head.txt_proj.weight.detach().cpu(),
-            "logit_scale": student_head.logit_scale.detach().cpu(),
-        }
-
-    adapter_path = os.path.join(CHECKPOINT_DIR, "kd_projection_weights.npz")
-    np.savez_compressed(
-        adapter_path,
-        img_proj_weight=best_state["img_proj_weight"].numpy(),
-        txt_proj_weight=best_state["txt_proj_weight"].numpy(),
-        logit_scale=best_state["logit_scale"].numpy(),
-    )
-
-    try:
-        base_model_name = "patrickjohncyh/fashion-clip"
-        clip_model = CLIPModel.from_pretrained(base_model_name)
-        clip_processor = CLIPProcessor.from_pretrained(base_model_name)
-        with torch.no_grad():
-            w_img_kd = best_state["img_proj_weight"].to(clip_model.visual_projection.weight.dtype)
-            w_txt_kd = best_state["txt_proj_weight"].to(clip_model.text_projection.weight.dtype)
-            clip_model.visual_projection.weight.copy_(w_img_kd @ clip_model.visual_projection.weight)
-            clip_model.text_projection.weight.copy_(w_txt_kd @ clip_model.text_projection.weight)
-            clip_model.logit_scale.copy_(best_state["logit_scale"])
-        clip_model.save_pretrained(BEST_MODEL_DIR)
-        clip_processor.save_pretrained(BEST_MODEL_DIR)
-    except Exception as e:
-        print(f"Đã lưu trọng số projection tại {adapter_path} ({e})")
-
+    np.savez_compressed(STAGE1_WEIGHTS_NPZ, **best_state)
     with open(HISTORY_JSON, "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False, indent=2)
 
+    print(
+        f"\nĐã lưu Best Stage 1 KD Checkpoint (Epoch {best_epoch}, Val Avg MRR={best_avg_mrr:.4f}) "
+        f"tại: {STAGE1_WEIGHTS_NPZ}"
+    )
+    print(f"Đã lưu lịch sử huấn luyện 12 Epochs tại: {HISTORY_JSON}")
+
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Knowledge Distillation Training cho Fashion-CLIP")
+    parser = argparse.ArgumentParser(description="Bước 1: Residual Knowledge Distillation Training (Zero Data Leakage)")
     parser.add_argument("--epochs", type=int, default=12)
-    parser.add_argument("--batch_size", type=int, default=128)
-    parser.add_argument("--lr", type=float, default=2e-3)
+    parser.add_argument("--batch_size", type=int, default=256)
     args = parser.parse_args()
-    run_knowledge_distillation(epochs=args.epochs, batch_size=args.batch_size, lr=args.lr)
+    run_knowledge_distillation(epochs=args.epochs, batch_size=args.batch_size)

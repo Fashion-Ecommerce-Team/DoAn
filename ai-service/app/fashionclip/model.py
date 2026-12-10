@@ -40,7 +40,7 @@ class FashionClipModel:
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         })
 
-        # Optional tuned KD projection weights (lambda=1.2, beta=0.22, k_svd=96)
+        # Optional tuned KD projection weights (lambda=0.001, beta=0.80, k_svd=384)
         self.kd_img_proj: Optional[np.ndarray] = None
         self.kd_txt_proj: Optional[np.ndarray] = None
         self._load_kd_projection_weights()

@@ -163,7 +163,7 @@ public class FashionClipService {
             throw new BadRequestException("Tìm kiếm đa phương thức (Hybrid) yêu cầu ít nhất hình ảnh hoặc từ khóa văn bản!");
         }
 
-        double weight = (imageWeight != null && imageWeight >= 0.0 && imageWeight <= 1.0) ? imageWeight : 0.7;
+        double weight = (imageWeight != null && imageWeight >= 0.0 && imageWeight <= 1.0) ? imageWeight : 0.65;
 
         QdrantSearchOutcome outcome = searchQdrantHybrid(bytes, filename, imageUrl, keyword, weight, 120);
         List<AiServiceClient.AiSearchResultItem> aiResults = outcome.items();
