@@ -6,7 +6,7 @@ import requests
 from requests.adapters import HTTPAdapter
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from typing import List, Dict, Optional, Tuple
 from transformers import CLIPProcessor, CLIPModel
 
@@ -117,17 +117,13 @@ class FashionClipModel:
             return self._apply_projection(vec, self.kd_txt_proj)
 
     def encode_image(self, image: Image.Image, use_tta: bool = True) -> np.ndarray:
-        """Trích xuất vector đặc trưng 512 chiều từ ảnh PIL, đã chuẩn hóa L2."""
+        """Trích xuất vector đặc trưng 512 chiều từ ảnh PIL (TTA 2 góc nhìn đối xứng), đã chuẩn hóa L2."""
         if image.mode != "RGB":
             image = image.convert("RGB")
 
         views = [image]
         if use_tta and min(image.size) >= 64:
-            w, h = image.size
-            crop_ratio = 0.86
-            dx, dy = int(w * (1.0 - crop_ratio) / 2), int(h * (1.0 - crop_ratio) / 2)
-            if w - 2 * dx >= 32 and h - 2 * dy >= 32:
-                views.append(image.crop((dx, dy, w - dx, h - dy)))
+            views.append(ImageOps.mirror(image))
 
         inputs = self.processor(images=views, return_tensors="pt")
         inputs = {k: v.to(self.device) for k, v in inputs.items()}
@@ -135,8 +131,8 @@ class FashionClipModel:
             out = self.model.get_image_features(**inputs)
             feat = out.pooler_output if hasattr(out, "pooler_output") else out
             feat = feat / feat.norm(p=2, dim=-1, keepdim=True)
-            if feat.shape[0] > 1:
-                combined = 0.65 * feat[0] + 0.35 * feat[1]
+            if feat.shape[0] >= 2:
+                combined = 0.90 * feat[0] + 0.10 * feat[1]
                 combined = combined / combined.norm(p=2, dim=-1, keepdim=True)
                 vec = combined.cpu().numpy().astype(np.float32)
             else:
@@ -180,22 +176,16 @@ class FashionClipModel:
                 feat = feat / feat.norm(p=2, dim=-1, keepdim=True)
 
                 if use_tta:
-                    crops = []
-                    for img in chunk:
-                        w, h = img.size
-                        crop_ratio = 0.86
-                        dx, dy = int(w * (1.0 - crop_ratio) / 2), int(h * (1.0 - crop_ratio) / 2)
-                        if min(w, h) >= 64 and w - 2 * dx >= 32 and h - 2 * dy >= 32:
-                            crops.append(img.crop((dx, dy, w - dx, h - dy)))
-                        else:
-                            crops.append(img)
-                    crop_inputs = self.processor(images=crops, return_tensors="pt")
-                    crop_inputs = {k: v.to(self.device) for k, v in crop_inputs.items()}
-                    crop_out = self.model.get_image_features(**crop_inputs)
-                    crop_feat = crop_out.pooler_output if hasattr(crop_out, "pooler_output") else crop_out
-                    crop_feat = crop_feat.float()
-                    crop_feat = crop_feat / crop_feat.norm(p=2, dim=-1, keepdim=True)
-                    feat = 0.65 * feat + 0.35 * crop_feat
+                    flips = [ImageOps.mirror(img) for img in chunk]
+
+                    flip_inputs = self.processor(images=flips, return_tensors="pt")
+                    flip_inputs = {k: v.to(self.device) for k, v in flip_inputs.items()}
+                    flip_out = self.model.get_image_features(**flip_inputs)
+                    flip_feat = flip_out.pooler_output if hasattr(flip_out, "pooler_output") else flip_out
+                    flip_feat = flip_feat.float()
+                    flip_feat = flip_feat / flip_feat.norm(p=2, dim=-1, keepdim=True)
+
+                    feat = 0.90 * feat + 0.10 * flip_feat
                     feat = feat / feat.norm(p=2, dim=-1, keepdim=True)
 
                 all_vecs.append(feat.cpu().numpy().astype(np.float32))
