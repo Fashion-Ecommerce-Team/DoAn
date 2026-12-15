@@ -6,12 +6,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { productApi } from '@/features/shop/services/product.api';
 import { ProductSummary, Category, Brand } from '@/features/shop/types/product.types';
 import ProductCard from '@/components/shop/product/ProductCard';
+import MultimodalSearchModal from '@/components/shop/search/MultimodalSearchModal';
 import { 
   SlidersHorizontal, 
   X, 
   ArrowUpDown, 
   RefreshCw, 
   Search,
+  Camera,
   Filter,
   Check,
   ChevronDown,
@@ -82,6 +84,7 @@ function ProductsCatalogContent() {
 
   // Mobile Filter Drawer & Collapsible Categories / Brands
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [multimodalSearchOpen, setMultimodalSearchOpen] = useState(false);
   const [categorySectionOpen, setCategorySectionOpen] = useState(true);
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [categorySearch, setCategorySearch] = useState('');
@@ -302,6 +305,15 @@ function ProductsCatalogContent() {
                     </button>
                   )}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setMultimodalSearchOpen(true)}
+                  title="Tìm kiếm bằng hình ảnh (AI)"
+                  aria-label="Mở tìm kiếm đa phương thức bằng hình ảnh"
+                  className="px-2.5 bg-white text-neutral-500 hover:text-black hover:bg-neutral-100 border-y border-l border-neutral-300 transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center"
+                >
+                  <Camera size={15} />
+                </button>
                 <button
                   type="submit"
                   className="px-3.5 py-2 bg-black text-white hover:bg-neutral-800 text-[11px] font-bold uppercase tracking-wider rounded-r-xs transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5"
@@ -993,6 +1005,11 @@ function ProductsCatalogContent() {
           </div>
         </div>
       )}
+
+      <MultimodalSearchModal
+        isOpen={multimodalSearchOpen}
+        onClose={() => setMultimodalSearchOpen(false)}
+      />
     </div>
   );
 }
