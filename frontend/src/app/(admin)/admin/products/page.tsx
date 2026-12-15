@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { getProducts, deleteProduct, getProductById, toggleProductStatus, getCategories, getAllBrands } from '@admin/services';
 import { ProductResponse, ProductImageResponse } from '@admin/types';
 import { toast } from 'sonner';
-import { PackageOpen, ChevronLeft, ChevronRight, Plus, RotateCcw } from 'lucide-react';
+import { PackageOpen, ChevronLeft, ChevronRight, Plus, RotateCcw, Star } from 'lucide-react';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
@@ -24,6 +24,7 @@ export default function ProductPage() {
   const [gender, setGender] = useState('ALL');
   const [status, setStatus] = useState('ALL');
   const [priceRange, setPriceRange] = useState('ALL');
+  const [ratingSort, setRatingSort] = useState('ALL');
 
   const ProductImageCell = ({ productId, productName }: { productId: number; productName: string }) => {
     const [imgUrl, setImgUrl] = useState<string | null>(null);
@@ -109,7 +110,8 @@ export default function ProductPage() {
         gender !== 'ALL' ? gender : undefined,
         status !== 'ALL' ? status : undefined,
         minPrice,
-        maxPrice
+        maxPrice,
+        ratingSort !== 'ALL' ? ratingSort : undefined
       );
       setProducts(data.content || []);
       setTotalPages(data.totalPages || 0);
@@ -127,7 +129,7 @@ export default function ProductPage() {
 
   useEffect(() => {
     loadProducts();
-  }, [search, page, categoryId, gender, status, priceRange]);
+  }, [search, page, categoryId, gender, status, priceRange, ratingSort]);
 
   const handleResetFilters = () => {
     setSearch('');
@@ -135,10 +137,17 @@ export default function ProductPage() {
     setGender('ALL');
     setStatus('ALL');
     setPriceRange('ALL');
+    setRatingSort('ALL');
     setPage(0);
   };
 
-  const hasActiveFilters = search !== '' || categoryId !== 'all' || gender !== 'ALL' || status !== 'ALL' || priceRange !== 'ALL';
+  const hasActiveFilters =
+    search !== '' ||
+    categoryId !== 'all' ||
+    gender !== 'ALL' ||
+    status !== 'ALL' ||
+    priceRange !== 'ALL' ||
+    ratingSort !== 'ALL';
 
   const handleDelete = async (id: number) => {
     if (confirm('Bạn có chắc chắn muốn xóa sản phẩm này?')) {
@@ -210,8 +219,8 @@ export default function ProductPage() {
             )}
           </div>
 
-          {/* Filter Bar with Category, Gender, Status, Price */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+          {/* Filter Bar with Category, Gender, Status, Price, Rating */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
             {/* 1. Lọc Danh mục */}
             <Select
               value={categoryId}
@@ -287,6 +296,24 @@ export default function ProductPage() {
                 <SelectItem value="ABOVE_1000">Trên 1.000.000 ₫</SelectItem>
               </SelectContent>
             </Select>
+
+            {/* 5. Lọc Đánh giá */}
+            <Select
+              value={ratingSort}
+              onValueChange={(val) => {
+                setRatingSort(val);
+                setPage(0);
+              }}
+            >
+              <SelectTrigger className="w-full border-slate-200 rounded-xl text-xs font-semibold h-9">
+                <SelectValue placeholder="Đánh giá" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tất cả đánh giá</SelectItem>
+                <SelectItem value="HIGHEST">Đánh giá cao nhất</SelectItem>
+                <SelectItem value="LOWEST">Đánh giá thấp nhất</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </CardHeader>
 
@@ -302,6 +329,7 @@ export default function ProductPage() {
                 <TableHead className="text-xs font-semibold text-slate-700">Giá bán</TableHead>
                 <TableHead className="text-xs font-semibold text-slate-700">Giới tính</TableHead>
                 <TableHead className="text-xs font-semibold text-slate-700">Lượt xem</TableHead>
+                <TableHead className="text-xs font-semibold text-slate-700">Đánh giá</TableHead>
                 <TableHead className="text-xs font-semibold text-slate-700">Trạng thái</TableHead>
                 <TableHead className="text-xs font-semibold text-slate-700">Ngày tạo</TableHead>
                 <TableHead className="text-center text-xs font-semibold text-slate-700">Hành động</TableHead>
@@ -310,7 +338,7 @@ export default function ProductPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-12 font-semibold text-slate-600">
+                  <TableCell colSpan={10} className="text-center py-12 font-semibold text-slate-600">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <div className="w-8 h-8 border-3 border-[#0099FF] border-t-transparent rounded-full animate-spin" />
                       <span className="text-xs">Đang tải danh sách sản phẩm...</span>
@@ -373,6 +401,21 @@ export default function ProductPage() {
                         {prod.viewCount || 0}
                       </TableCell>
 
+                      {/* Rating */}
+                      <TableCell className="whitespace-nowrap">
+                        {(prod.reviewCount ?? 0) > 0 ? (
+                          <div className="inline-flex items-center gap-1 text-xs font-semibold text-slate-800">
+                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                            <span>{(prod.averageRating ?? 0).toFixed(1)}</span>
+                            <span className="text-[11px] font-medium text-slate-400">
+                              ({prod.reviewCount})
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">Chưa có</span>
+                        )}
+                      </TableCell>
+
                       {/* Status */}
                       <TableCell>
                         <AdminStatusBadge status={prod.status || ''} type="product" />
@@ -405,7 +448,7 @@ export default function ProductPage() {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-12 font-semibold text-slate-500">
+                  <TableCell colSpan={10} className="text-center py-12 font-semibold text-slate-500">
                     Không tìm thấy sản phẩm nào phù hợp với bộ lọc
                   </TableCell>
                 </TableRow>

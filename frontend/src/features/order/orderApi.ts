@@ -126,4 +126,13 @@ export const orderApi = {
 
     return response.data.data;
   },
+
+  requestReturn: async (orderId: number, reason: string) => {
+    const response = await apiClient.patch<ApiResponse<Record<string, unknown>>>(
+      `/orders/${orderId}/return`,
+      { reason }
+    );
+
+    return response.data.data;
+  },
 };

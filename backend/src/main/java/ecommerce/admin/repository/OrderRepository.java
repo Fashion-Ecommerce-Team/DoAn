@@ -35,7 +35,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             "JOIN product_variants pv ON p.id = pv.product_id " +
             "JOIN order_details od ON pv.id = od.product_variant_id " +
             "JOIN orders o ON od.order_id = o.id " +
-            "WHERE o.status != 'CANCELLED' " +
+            "WHERE o.status NOT IN ('CANCELLED', 'RETURN_COMPLETED') " +
             "GROUP BY b.id, b.name, b.logo_url " +
             "ORDER BY revenue DESC", nativeQuery = true)
     List<Map<String, Object>> getRevenueByBrand();
@@ -50,7 +50,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             "JOIN product_variants pv ON p.id = pv.product_id " +
             "JOIN order_details od ON pv.id = od.product_variant_id " +
             "JOIN orders o ON od.order_id = o.id " +
-            "WHERE o.status != 'CANCELLED' " +
+            "WHERE o.status NOT IN ('CANCELLED', 'RETURN_COMPLETED') " +
             "GROUP BY c.id, c.name " +
             "ORDER BY revenue DESC", nativeQuery = true)
     List<Map<String, Object>> getRevenueByCategory();
@@ -63,7 +63,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             "COALESCE(SUM(o.total_amount), 0) as totalOrderAmount " +
             "FROM coupons cp " +
             "JOIN orders o ON cp.id = o.coupon_id " +
-            "WHERE o.status != 'CANCELLED' " +
+            "WHERE o.status NOT IN ('CANCELLED', 'RETURN_COMPLETED') " +
             "GROUP BY cp.id, cp.code, cp.description, cp.discount_type, cp.discount_value " +
             "ORDER BY usageCount DESC", nativeQuery = true)
     List<Map<String, Object>> getTopCoupons();
@@ -75,7 +75,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             "COALESCE(SUM(o.total_amount), 0) as totalSpent " +
             "FROM orders o " +
             "LEFT JOIN users u ON o.user_id = u.id " +
-            "WHERE o.status != 'CANCELLED' AND o.user_id IS NOT NULL " +
+            "WHERE o.status NOT IN ('CANCELLED', 'RETURN_COMPLETED') AND o.user_id IS NOT NULL " +
             "GROUP BY o.user_id, u.full_name, o.receiver_name, u.email " +
             "ORDER BY orderCount DESC", nativeQuery = true)
     List<Map<String, Object>> getCustomerOrderStats();
@@ -96,7 +96,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             "COUNT(o.id) as totalOrders, " +
             "COUNT(CASE WHEN o.status = 'CANCELLED' THEN 1 END) as cancelledOrders, " +
             "COUNT(CASE WHEN o.status = 'COMPLETED' THEN 1 END) as completedOrders, " +
-            "COUNT(CASE WHEN o.status NOT IN ('CANCELLED', 'COMPLETED') THEN 1 END) as inProgressOrders, " +
+            "COUNT(CASE WHEN o.status NOT IN ('CANCELLED', 'COMPLETED', 'RETURN_COMPLETED') THEN 1 END) as inProgressOrders, " +
             "COALESCE(SUM(CASE WHEN o.status = 'CANCELLED' THEN o.total_amount ELSE 0 END), 0) as cancelledRevenue, " +
             "COALESCE(SUM(CASE WHEN o.status = 'COMPLETED' THEN o.total_amount ELSE 0 END), 0) as completedRevenue " +
             "FROM orders o", nativeQuery = true)

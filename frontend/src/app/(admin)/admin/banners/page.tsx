@@ -123,7 +123,7 @@ const INITIAL_FORM: BannerFormState = {
   cloudinaryPublicId: '',
   linkUrl: '',
   position: 'HERO',
-  displayOrder: '',
+  displayOrder: '1',
   status: 'ACTIVE',
 };
 
@@ -265,7 +265,7 @@ export default function BannerPage() {
       return;
     }
 
-    let parsedOrder: number | undefined = undefined;
+    let parsedOrder: number | undefined = editingBanner ? undefined : 1;
     if (formData.displayOrder.trim() !== '') {
       const num = Number(formData.displayOrder);
       if (!Number.isInteger(num) || num < 1) {
@@ -291,12 +291,18 @@ export default function BannerPage() {
       if (editingBanner) {
         await updateBanner(editingBanner.id, payload);
         toast.success('Cập nhật banner thành công');
+        setIsDialogOpen(false);
+        loadBanners();
       } else {
         await createBanner(payload);
         toast.success('Thêm banner thành công');
+        setIsDialogOpen(false);
+        if (page === 0) {
+          loadBanners();
+        } else {
+          setPage(0);
+        }
       }
-      setIsDialogOpen(false);
-      loadBanners();
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Lỗi khi lưu banner'));
     } finally {
@@ -757,8 +763,17 @@ export default function BannerPage() {
                   onChange={(e) =>
                     setFormData((prev) => ({ ...prev, displayOrder: e.target.value }))
                   }
-                  placeholder="Để trống để tự động xếp cuối"
+                  placeholder={
+                    editingBanner
+                      ? 'Nhập thứ tự hiển thị (từ 1)'
+                      : 'Mặc định là 1 (đẩy banner cũ xuống dưới)'
+                  }
                 />
+                {!editingBanner && (
+                  <p className="text-[11px] text-slate-500">
+                    Mặc định là 1; các banner hiện có sẽ tự động đẩy xuống theo bậc thang (2, 3, ...).
+                  </p>
+                )}
               </div>
             </div>
 

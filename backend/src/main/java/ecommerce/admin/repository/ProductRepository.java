@@ -36,6 +36,60 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                        @Param("maxPrice") BigDecimal maxPrice,
                                        Pageable pageable);
 
+    @Query(value = "SELECT p FROM AdminProduct p WHERE " +
+           "(:keyword IS NULL OR :keyword = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))) AND " +
+           "(:categoryId IS NULL OR p.categoryId = :categoryId) AND " +
+           "(:gender IS NULL OR :gender = '' OR UPPER(p.gender) = UPPER(:gender)) AND " +
+           "(:status IS NULL OR p.status = :status) AND " +
+           "(:minPrice IS NULL OR p.basePrice >= :minPrice) AND " +
+           "(:maxPrice IS NULL OR p.basePrice <= :maxPrice) " +
+           "ORDER BY " +
+           "CASE WHEN (SELECT COUNT(r.id) FROM AdminReview r WHERE r.productId = p.id AND UPPER(r.status) IN ('PUBLISHED', 'APPROVED', 'ACTIVE')) > 0 THEN 0 ELSE 1 END ASC, " +
+           "(SELECT COALESCE(AVG(r.rating), 0.0) FROM AdminReview r WHERE r.productId = p.id AND UPPER(r.status) IN ('PUBLISHED', 'APPROVED', 'ACTIVE')) DESC, " +
+           "(SELECT COUNT(r.id) FROM AdminReview r WHERE r.productId = p.id AND UPPER(r.status) IN ('PUBLISHED', 'APPROVED', 'ACTIVE')) DESC, " +
+           "p.createdAt DESC",
+           countQuery = "SELECT COUNT(p) FROM AdminProduct p WHERE " +
+           "(:keyword IS NULL OR :keyword = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))) AND " +
+           "(:categoryId IS NULL OR p.categoryId = :categoryId) AND " +
+           "(:gender IS NULL OR :gender = '' OR UPPER(p.gender) = UPPER(:gender)) AND " +
+           "(:status IS NULL OR p.status = :status) AND " +
+           "(:minPrice IS NULL OR p.basePrice >= :minPrice) AND " +
+           "(:maxPrice IS NULL OR p.basePrice <= :maxPrice)")
+    Page<Product> findProductsByFilterOrderByRatingDesc(@Param("keyword") String keyword,
+                                                        @Param("categoryId") Long categoryId,
+                                                        @Param("gender") String gender,
+                                                        @Param("status") EntityStatus status,
+                                                        @Param("minPrice") BigDecimal minPrice,
+                                                        @Param("maxPrice") BigDecimal maxPrice,
+                                                        Pageable pageable);
+
+    @Query(value = "SELECT p FROM AdminProduct p WHERE " +
+           "(:keyword IS NULL OR :keyword = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))) AND " +
+           "(:categoryId IS NULL OR p.categoryId = :categoryId) AND " +
+           "(:gender IS NULL OR :gender = '' OR UPPER(p.gender) = UPPER(:gender)) AND " +
+           "(:status IS NULL OR p.status = :status) AND " +
+           "(:minPrice IS NULL OR p.basePrice >= :minPrice) AND " +
+           "(:maxPrice IS NULL OR p.basePrice <= :maxPrice) " +
+           "ORDER BY " +
+           "CASE WHEN (SELECT COUNT(r.id) FROM AdminReview r WHERE r.productId = p.id AND UPPER(r.status) IN ('PUBLISHED', 'APPROVED', 'ACTIVE')) > 0 THEN 0 ELSE 1 END ASC, " +
+           "(SELECT COALESCE(AVG(r.rating), 0.0) FROM AdminReview r WHERE r.productId = p.id AND UPPER(r.status) IN ('PUBLISHED', 'APPROVED', 'ACTIVE')) ASC, " +
+           "(SELECT COUNT(r.id) FROM AdminReview r WHERE r.productId = p.id AND UPPER(r.status) IN ('PUBLISHED', 'APPROVED', 'ACTIVE')) DESC, " +
+           "p.createdAt DESC",
+           countQuery = "SELECT COUNT(p) FROM AdminProduct p WHERE " +
+           "(:keyword IS NULL OR :keyword = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))) AND " +
+           "(:categoryId IS NULL OR p.categoryId = :categoryId) AND " +
+           "(:gender IS NULL OR :gender = '' OR UPPER(p.gender) = UPPER(:gender)) AND " +
+           "(:status IS NULL OR p.status = :status) AND " +
+           "(:minPrice IS NULL OR p.basePrice >= :minPrice) AND " +
+           "(:maxPrice IS NULL OR p.basePrice <= :maxPrice)")
+    Page<Product> findProductsByFilterOrderByRatingAsc(@Param("keyword") String keyword,
+                                                       @Param("categoryId") Long categoryId,
+                                                       @Param("gender") String gender,
+                                                       @Param("status") EntityStatus status,
+                                                       @Param("minPrice") BigDecimal minPrice,
+                                                       @Param("maxPrice") BigDecimal maxPrice,
+                                                       Pageable pageable);
+
     @Query(value = "SELECT p.id as id, p.name as name, p.base_price as price, SUM(od.quantity) as total_sold " +
             "FROM products p " +
             "JOIN product_variants pv ON p.id = pv.product_id " +

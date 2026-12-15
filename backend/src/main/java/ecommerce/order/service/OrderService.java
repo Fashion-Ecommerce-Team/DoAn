@@ -925,6 +925,81 @@ public class OrderService {
     }
 
     // =====================================================
+    // YÊU CẦU HOÀN HÀNG (KHÁCH HÀNG)
+    // =====================================================
+
+    @Transactional
+    public Map<String, Object> requestReturn(
+            Long userId,
+            Long orderId,
+            String reason) {
+
+        List<Map<String, Object>> orders =
+                jdbcTemplate.queryForList("""
+                    SELECT
+                        id,
+                        status
+                    FROM orders
+                    WHERE id = ?
+                      AND user_id = ?
+                    FOR UPDATE
+                    """, orderId, userId);
+
+        if (orders.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Đơn hàng không tồn tại hoặc bạn không có quyền yêu cầu hoàn hàng");
+        }
+
+        Map<String, Object> order = orders.get(0);
+        String oldStatus = String.valueOf(order.get("status"));
+
+        if (!"COMPLETED".equalsIgnoreCase(oldStatus)
+                && !"DELIVERED".equalsIgnoreCase(oldStatus)) {
+            throw new IllegalStateException(
+                    "Chỉ có thể yêu cầu hoàn hàng cho đơn hàng đã hoàn thành");
+        }
+
+        String finalReason = (reason != null && !reason.trim().isEmpty())
+                ? reason.trim()
+                : "Khách hàng yêu cầu hoàn hàng";
+
+        int updated = jdbcTemplate.update("""
+            UPDATE orders
+            SET status = 'RETURN_REQUESTED',
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+              AND user_id = ?
+              AND UPPER(status) IN ('COMPLETED', 'DELIVERED')
+            """, orderId, userId);
+
+        if (updated != 1) {
+            throw new IllegalStateException("Không thể gửi yêu cầu hoàn hàng");
+        }
+
+        jdbcTemplate.update("""
+            INSERT INTO order_status_history (
+                order_id,
+                old_status,
+                new_status,
+                changed_by,
+                note
+            )
+            VALUES (?, ?, 'RETURN_REQUESTED', ?, ?)
+            """,
+            orderId,
+            oldStatus,
+            userId,
+            "Khách hàng yêu cầu hoàn hàng: " + finalReason);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("orderId", orderId);
+        result.put("oldStatus", oldStatus);
+        result.put("status", "RETURN_REQUESTED");
+        result.put("reason", finalReason);
+        return result;
+    }
+
+    // =====================================================
     // HÀM PHỤ
     // =====================================================
 

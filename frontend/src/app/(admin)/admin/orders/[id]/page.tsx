@@ -27,7 +27,8 @@ import {
   History,
   Home,
   Check,
-  ArrowRight
+  ArrowRight,
+  RotateCcw
 } from 'lucide-react';
 import { getOrderById, updateOrderStatus, cancelOrder } from '@admin/services';
 import { OrderResponse } from '@admin/types';
@@ -75,7 +76,19 @@ export default function OrderDetailPage() {
     } else if (newStatus === 'SHIPPED') {
       setAdminNote('Đã bàn giao cho đơn vị vận chuyển');
     } else if (newStatus === 'COMPLETED') {
-      setAdminNote('Khách hàng đã nhận hàng và thanh toán đủ');
+      setAdminNote(
+        order?.status === 'RETURN_REQUESTED'
+          ? 'Từ chối yêu cầu hoàn hàng, giữ nguyên trạng thái Hoàn thành'
+          : 'Khách hàng đã nhận hàng và thanh toán đủ'
+      );
+    } else if (newStatus === 'RETURN_REQUESTED') {
+      setAdminNote('Tiếp nhận yêu cầu hoàn hàng từ khách hàng');
+    } else if (newStatus === 'RETURN_APPROVED') {
+      setAdminNote('Quản trị viên đã xác nhận đồng ý hoàn hàng');
+    } else if (newStatus === 'RETURN_SHIPPING') {
+      setAdminNote('Đơn hàng hoàn đang được vận chuyển giao về kho');
+    } else if (newStatus === 'RETURN_COMPLETED') {
+      setAdminNote('Đã nhận đủ hàng hoàn về kho, hoàn tồn kho và hoàn tiền giao dịch');
     } else {
       setAdminNote('');
     }
@@ -116,6 +129,10 @@ export default function OrderDetailPage() {
       case 'SHIPPED': return 'Đang giao hàng';
       case 'COMPLETED': return 'Hoàn thành';
       case 'CANCELLED': return 'Đã hủy';
+      case 'RETURN_REQUESTED': return 'Chờ xác nhận hoàn hàng';
+      case 'RETURN_APPROVED': return 'Xác nhận hoàn hàng';
+      case 'RETURN_SHIPPING': return 'Giao về';
+      case 'RETURN_COMPLETED': return 'Hoàn tất hoàn hàng';
       default: return statusStr;
     }
   };
@@ -224,6 +241,61 @@ export default function OrderDetailPage() {
             >
               <CheckCircle2 className="w-4 h-4 mr-1.5" />
               Hoàn thành
+            </Button>
+          )}
+
+          {order.status === 'COMPLETED' && (
+            <Button
+              onClick={() => openStatusModal('RETURN_REQUESTED')}
+              disabled={actionLoading}
+              className="font-bold bg-orange-600 hover:bg-orange-700 text-white"
+            >
+              <RotateCcw className="w-4 h-4 mr-1.5" />
+              Yêu cầu hoàn hàng
+            </Button>
+          )}
+
+          {order.status === 'RETURN_REQUESTED' && (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => openStatusModal('COMPLETED')}
+                disabled={actionLoading}
+                className="font-bold border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                <XCircle className="w-4 h-4 mr-1.5" />
+                Từ chối hoàn hàng
+              </Button>
+              <Button
+                onClick={() => openStatusModal('RETURN_APPROVED')}
+                disabled={actionLoading}
+                className="font-bold bg-cyan-600 hover:bg-cyan-700 text-white"
+              >
+                <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                Xác nhận hoàn hàng
+              </Button>
+            </>
+          )}
+
+          {order.status === 'RETURN_APPROVED' && (
+            <Button
+              onClick={() => openStatusModal('RETURN_SHIPPING')}
+              disabled={actionLoading}
+              className="font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+            >
+              <Truck className="w-4 h-4 mr-1.5" />
+              Chuyển Giao về
+            </Button>
+          )}
+
+          {order.status === 'RETURN_SHIPPING' && (
+            <Button
+              onClick={() => openStatusModal('RETURN_COMPLETED')}
+              disabled={actionLoading}
+              className="font-bold bg-violet-600 hover:bg-violet-700 text-white"
+            >
+              <CheckCircle2 className="w-4 h-4 mr-1.5" />
+              Hoàn tất hoàn hàng
             </Button>
           )}
         </div>
@@ -508,18 +580,22 @@ export default function OrderDetailPage() {
                 <Select 
                   value={order.status} 
                   onValueChange={(val) => openStatusModal(val)}
-                  disabled={actionLoading || order.status === 'COMPLETED' || order.status === 'CANCELLED'}
+                  disabled={actionLoading || order.status === 'CANCELLED' || order.status === 'RETURN_COMPLETED'}
                 >
                   <SelectTrigger className="w-full border-slate-300 font-medium">
                     <SelectValue placeholder="Chọn trạng thái" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="PENDING" disabled={order.status !== 'PENDING'}>Chờ xử lý</SelectItem>
-                    <SelectItem value="CONFIRMED" disabled={order.status === 'SHIPPED' || order.status === 'COMPLETED' || order.status === 'CANCELLED'}>Đã xác nhận</SelectItem>
-                    <SelectItem value="SHIPPED" disabled={order.status === 'COMPLETED' || order.status === 'CANCELLED'}>Đang giao hàng</SelectItem>
-                    <SelectItem value="COMPLETED" disabled={order.status === 'CANCELLED'}>Hoàn thành</SelectItem>
-                    <SelectItem value="CANCELLED" disabled={!canCancel}>
-                      {canCancel ? 'Đã hủy' : 'Đã hủy (Không được phép hủy khi đang giao / hoàn thành)'}
+                    <SelectItem value="CONFIRMED" disabled={order.status !== 'PENDING' && order.status !== 'CONFIRMED'}>Đã xác nhận</SelectItem>
+                    <SelectItem value="SHIPPED" disabled={order.status !== 'CONFIRMED' && order.status !== 'SHIPPED'}>Đang giao hàng</SelectItem>
+                    <SelectItem value="COMPLETED" disabled={order.status !== 'SHIPPED' && order.status !== 'RETURN_REQUESTED' && order.status !== 'COMPLETED'}>Hoàn thành</SelectItem>
+                    <SelectItem value="RETURN_REQUESTED" disabled={order.status !== 'COMPLETED' && order.status !== 'RETURN_REQUESTED'}>Chờ xác nhận hoàn hàng</SelectItem>
+                    <SelectItem value="RETURN_APPROVED" disabled={order.status !== 'RETURN_REQUESTED' && order.status !== 'RETURN_APPROVED'}>Xác nhận hoàn hàng</SelectItem>
+                    <SelectItem value="RETURN_SHIPPING" disabled={order.status !== 'RETURN_APPROVED' && order.status !== 'RETURN_SHIPPING'}>Giao về</SelectItem>
+                    <SelectItem value="RETURN_COMPLETED" disabled={order.status !== 'RETURN_SHIPPING' && order.status !== 'RETURN_COMPLETED'}>Hoàn tất hoàn hàng</SelectItem>
+                    <SelectItem value="CANCELLED" disabled={!canCancel && order.status !== 'CANCELLED'}>
+                      {canCancel ? 'Đã hủy' : 'Đã hủy (Không được phép hủy ở trạng thái này)'}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -552,7 +628,27 @@ export default function OrderDetailPage() {
                   ) : order.status === 'COMPLETED' ? (
                     <div className="flex items-start gap-1.5 text-green-700 font-semibold">
                       <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>Đơn hàng đã hoàn thành. Đơn hàng thành công không được phép hủy.</span>
+                      <span>Đơn hàng đã hoàn thành. Nếu khách yêu cầu trả hàng, bạn có thể chuyển sang &ldquo;Chờ xác nhận hoàn hàng&rdquo;.</span>
+                    </div>
+                  ) : order.status === 'RETURN_REQUESTED' ? (
+                    <div className="flex items-start gap-1.5 text-orange-700 font-semibold">
+                      <RotateCcw className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>Đơn hàng đang chờ xác nhận hoàn hàng. Bạn có thể xác nhận hoàn hoặc từ chối (trả về Hoàn thành).</span>
+                    </div>
+                  ) : order.status === 'RETURN_APPROVED' ? (
+                    <div className="flex items-start gap-1.5 text-cyan-700 font-semibold">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>Đã xác nhận hoàn hàng. Chuyển sang &ldquo;Giao về&rdquo; khi đơn vị vận chuyển lấy hàng hoàn.</span>
+                    </div>
+                  ) : order.status === 'RETURN_SHIPPING' ? (
+                    <div className="flex items-start gap-1.5 text-indigo-700 font-semibold">
+                      <Truck className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>Hàng hoàn đang được giao về kho. Khi chuyển sang &ldquo;Hoàn tất hoàn hàng&rdquo;, tồn kho sẽ tự hoàn lại và thanh toán chuyển thành Đã hoàn tiền (REFUNDED).</span>
+                    </div>
+                  ) : order.status === 'RETURN_COMPLETED' ? (
+                    <div className="flex items-start gap-1.5 text-violet-700 font-semibold">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>Đơn hàng đã hoàn tất hoàn hàng. Tồn kho đã được hoàn lại và giao dịch thanh toán đã chuyển sang Đã hoàn tiền (REFUNDED).</span>
                     </div>
                   ) : order.status === 'CANCELLED' ? (
                     <div className="flex items-start gap-1.5 text-red-600 font-semibold">
@@ -654,11 +750,9 @@ export default function OrderDetailPage() {
                   {order.paymentMethod === 'COD' ? 'Thanh toán khi nhận hàng' : (order.paymentMethod || 'Thanh toán khi nhận hàng')}
                 </span>
               </div>
-              <div className="flex justify-between py-1 border-b border-slate-100">
+              <div className="flex justify-between items-center py-1 border-b border-slate-100">
                 <span className="text-slate-500">Trạng thái thanh toán:</span>
-                <span className="font-semibold text-slate-800">
-                  {order.paymentStatus === 'COMPLETED' ? 'Đã thanh toán' : (order.paymentStatus || 'Chưa thanh toán')}
-                </span>
+                <AdminStatusBadge status={order.paymentStatus || 'PENDING'} type="payment" />
               </div>
               {order.transactionId && (
                 <div className="flex justify-between py-1 border-b border-slate-100">

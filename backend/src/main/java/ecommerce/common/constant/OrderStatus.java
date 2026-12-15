@@ -8,15 +8,23 @@ public enum OrderStatus {
     CONFIRMED,
     SHIPPED,
     COMPLETED,
-    CANCELLED;
+    CANCELLED,
+    RETURN_REQUESTED,
+    RETURN_APPROVED,
+    RETURN_SHIPPING,
+    RETURN_COMPLETED;
 
     public boolean canCancel() {
         return this == PENDING || this == CONFIRMED;
     }
 
     /**
-     * Luong trang thai hop le: PENDING -> CONFIRMED -> SHIPPED -> COMPLETED.
-     * CANCELLED chi tu PENDING/CONFIRMED. COMPLETED va CANCELLED la trang thai cuoi.
+     * Luồng trạng thái hợp lệ:
+     * - Mua hàng: PENDING -> CONFIRMED -> SHIPPED -> COMPLETED
+     * - Hủy đơn: PENDING/CONFIRMED -> CANCELLED
+     * - Hoàn hàng: COMPLETED -> RETURN_REQUESTED -> RETURN_APPROVED -> RETURN_SHIPPING -> RETURN_COMPLETED
+     *   (Admin cũng có thể từ chối yêu cầu hoàn: RETURN_REQUESTED -> COMPLETED)
+     * - Trạng thái cuối: CANCELLED, RETURN_COMPLETED
      */
     public boolean canTransitionTo(OrderStatus target) {
         if (target == null) {
@@ -26,7 +34,11 @@ public enum OrderStatus {
             case PENDING -> target == CONFIRMED || target == CANCELLED;
             case CONFIRMED -> target == SHIPPED || target == CANCELLED;
             case SHIPPED -> target == COMPLETED;
-            case COMPLETED, CANCELLED -> false;
+            case COMPLETED -> target == RETURN_REQUESTED;
+            case RETURN_REQUESTED -> target == RETURN_APPROVED || target == COMPLETED;
+            case RETURN_APPROVED -> target == RETURN_SHIPPING;
+            case RETURN_SHIPPING -> target == RETURN_COMPLETED;
+            case RETURN_COMPLETED, CANCELLED -> false;
         };
     }
 

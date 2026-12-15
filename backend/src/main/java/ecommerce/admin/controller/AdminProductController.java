@@ -23,10 +23,11 @@ public class AdminProductController {
             @RequestParam(required = false) ecommerce.common.constant.EntityStatus status,
             @RequestParam(required = false) java.math.BigDecimal minPrice,
             @RequestParam(required = false) java.math.BigDecimal maxPrice,
+            @RequestParam(required = false) String ratingSort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
         return ApiResponse.success("Lấy danh sách sản phẩm thành công", 
-                productService.getAllProducts(keyword, categoryId, gender, status, minPrice, maxPrice, page, size));
+                productService.getAllProducts(keyword, categoryId, gender, status, minPrice, maxPrice, ratingSort, page, size));
     }
 
     @GetMapping("/{id}")

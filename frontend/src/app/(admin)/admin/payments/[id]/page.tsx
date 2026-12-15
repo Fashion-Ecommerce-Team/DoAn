@@ -25,6 +25,7 @@ import {
 import { getPaymentById, updatePaymentStatus } from '@admin/services';
 import { PaymentResponse } from '@admin/types';
 import { PaymentStatusBadge } from '@/features/admin';
+import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
 import {
   PAYMENT_STATUS_LABELS,
   getPaymentMethodLabel,
@@ -363,9 +364,13 @@ export default function PaymentDetailPage() {
                   <span className="text-slate-500">Tổng tiền đơn hàng:</span>
                   <span className="font-bold text-slate-900">{formatCurrency(payment.orderTotalAmount)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between items-center">
                   <span className="text-slate-500">Trạng thái đơn:</span>
-                  <span className="font-semibold text-slate-800">{payment.orderStatus || '---'}</span>
+                  {payment.orderStatus ? (
+                    <AdminStatusBadge status={payment.orderStatus} type="order" />
+                  ) : (
+                    <span className="font-semibold text-slate-800">---</span>
+                  )}
                 </div>
               </div>
               <Button asChild variant="outline" size="sm" className="w-full font-semibold border-sky-200 text-[#0077cc] hover:bg-sky-50 rounded-xl">
