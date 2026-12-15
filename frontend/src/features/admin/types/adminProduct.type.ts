@@ -28,6 +28,8 @@ export interface ProductResponse {
   gender: string;
   tags: string;
   viewCount: number;
+  averageRating?: number;
+  reviewCount?: number;
   status: string;
   images: ProductImageResponse[];
   variants: ProductVariantResponse[];

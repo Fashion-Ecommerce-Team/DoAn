@@ -28,6 +28,44 @@ export const getPolicyById = async (id: number): Promise<PolicyDocumentResponse>
   return response.data.data;
 };
 
+/** Tải file đính kèm chính sách qua backend proxy (tự động xử lý xác thực Cloudinary & tên file UTF-8) */
+export const downloadPolicyFile = async (id: number, fallbackFileName?: string): Promise<void> => {
+  const response = await apiClient.get<Blob>(`${BASE_URL}/${id}/download`, {
+    responseType: 'blob',
+  });
+
+  let fileName = fallbackFileName || `policy-${id}.txt`;
+  const disposition = response.headers?.['content-disposition'] as string | undefined;
+  if (disposition) {
+    const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    if (utf8Match?.[1]) {
+      try {
+        fileName = decodeURIComponent(utf8Match[1]);
+      } catch {
+        // giữ fallbackFileName nếu decode lỗi
+      }
+    } else {
+      const asciiMatch = disposition.match(/filename="?([^";]+)"?/i);
+      if (asciiMatch?.[1]) {
+        fileName = asciiMatch[1];
+      }
+    }
+  }
+
+  const rawContentType = response.headers?.['content-type'];
+  const contentType =
+    typeof rawContentType === 'string' ? rawContentType : 'application/octet-stream';
+  const blob = new Blob([response.data], { type: contentType });
+  const blobUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(blobUrl);
+};
+
 export const createPolicy = async (
   data: PolicyDocumentRequest,
   file?: File | null

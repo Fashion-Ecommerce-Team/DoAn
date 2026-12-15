@@ -195,7 +195,7 @@ public class OrderServiceImpl implements OrderService {
         repository.save(entity);
 
         // Đơn hoàn thành: thanh toán COD đang chờ được coi là đã thu tiền
-        if (target == OrderStatus.COMPLETED) {
+        if (target == OrderStatus.COMPLETED && current == OrderStatus.SHIPPED) {
             paymentRepository.findTopByOrderIdOrderByCreatedAtDesc(id).ifPresent(p -> {
                 boolean pending = PaymentStatus.PENDING.name().equalsIgnoreCase(p.getPaymentStatus());
                 boolean cod = "COD".equalsIgnoreCase(p.getPaymentMethod());
@@ -207,10 +207,32 @@ public class OrderServiceImpl implements OrderService {
             });
         }
 
+        // Hoàn tất hoàn hàng: hoàn tồn kho và chuyển trạng thái thanh toán sang REFUNDED (không thêm trạng thái payment mới)
+        if (target == OrderStatus.RETURN_COMPLETED) {
+            restoreStockAndRefreshEmbeddings(id);
+            paymentRepository.findTopByOrderIdOrderByCreatedAtDesc(id).ifPresent(p -> {
+                PaymentStatus ps = PaymentStatus.fromString(p.getPaymentStatus());
+                if (ps != PaymentStatus.REFUNDED) {
+                    p.setPaymentStatus(PaymentStatus.REFUNDED.name());
+                    paymentRepository.save(p);
+                }
+            });
+        }
+
         String actionNote = (note != null && !note.trim().isEmpty())
                 ? note.trim()
-                : String.format("Quản trị viên chuyển trạng thái từ '%s' sang '%s'", oldStatus, target.name());
+                : defaultTransitionNote(oldStatus, target);
         saveHistory(id, oldStatus, target.name(), actionNote);
+    }
+
+    private String defaultTransitionNote(String oldStatus, OrderStatus target) {
+        return switch (target) {
+            case RETURN_REQUESTED -> "Quản trị viên tạo yêu cầu hoàn hàng (Chờ xác nhận hoàn hàng)";
+            case RETURN_APPROVED -> "Quản trị viên đã xác nhận yêu cầu hoàn hàng";
+            case RETURN_SHIPPING -> "Đơn hàng hoàn đang được giao về kho";
+            case RETURN_COMPLETED -> "Hoàn tất hoàn hàng, đã hoàn tồn kho và chuyển thanh toán sang Đã hoàn tiền (REFUNDED)";
+            default -> String.format("Quản trị viên chuyển trạng thái từ '%s' sang '%s'", oldStatus, target.name());
+        };
     }
 
     @Override
@@ -247,19 +269,8 @@ public class OrderServiceImpl implements OrderService {
         entity.setUpdatedAt(now);
         repository.save(entity);
 
-        // 1. Hoàn lại tồn kho
-        Set<Long> affectedProductIds = new HashSet<>();
-        for (OrderDetail d : orderDetailRepository.findByOrderId(entity.getId())) {
-            if (d.getProductVariantId() == null || d.getQuantity() == null || d.getQuantity() <= 0) {
-                continue;
-            }
-            productVariantRepository.findById(d.getProductVariantId()).ifPresent(v -> {
-                int stock = v.getStockQuantity() != null ? v.getStockQuantity() : 0;
-                v.setStockQuantity(stock + d.getQuantity());
-                productVariantRepository.save(v);
-                affectedProductIds.add(v.getProductId());
-            });
-        }
+        // 1. Hoàn lại tồn kho và đồng bộ embedding
+        Set<Long> affectedProductIds = restoreStock(entity.getId());
 
         // 2. Hoàn lượt dùng coupon
         if (entity.getCouponId() != null) {
@@ -291,6 +302,31 @@ public class OrderServiceImpl implements OrderService {
         saveHistory(entity.getId(), oldStatus, OrderStatus.CANCELLED.name(), actionNote);
 
         // 5. Cập nhật in_stock trên Qdrant (không làm hỏng giao dịch nếu lỗi)
+        refreshProductEmbeddingsQuietly(affectedProductIds);
+    }
+
+    private void restoreStockAndRefreshEmbeddings(Long orderId) {
+        Set<Long> affectedProductIds = restoreStock(orderId);
+        refreshProductEmbeddingsQuietly(affectedProductIds);
+    }
+
+    private Set<Long> restoreStock(Long orderId) {
+        Set<Long> affectedProductIds = new HashSet<>();
+        for (OrderDetail d : orderDetailRepository.findByOrderId(orderId)) {
+            if (d.getProductVariantId() == null || d.getQuantity() == null || d.getQuantity() <= 0) {
+                continue;
+            }
+            productVariantRepository.findById(d.getProductVariantId()).ifPresent(v -> {
+                int stock = v.getStockQuantity() != null ? v.getStockQuantity() : 0;
+                v.setStockQuantity(stock + d.getQuantity());
+                productVariantRepository.save(v);
+                affectedProductIds.add(v.getProductId());
+            });
+        }
+        return affectedProductIds;
+    }
+
+    private void refreshProductEmbeddingsQuietly(Set<Long> affectedProductIds) {
         for (Long productId : affectedProductIds) {
             try {
                 embeddingSyncService.refreshProductPayload(productId);

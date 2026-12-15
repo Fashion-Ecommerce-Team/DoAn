@@ -21,6 +21,8 @@ public class ProductResponse {
     private String gender;
     private String tags;
     private Integer viewCount;
+    private Double averageRating;
+    private Long reviewCount;
     private String status;
     private LocalDateTime updatedAt;
     private LocalDateTime createdAt;

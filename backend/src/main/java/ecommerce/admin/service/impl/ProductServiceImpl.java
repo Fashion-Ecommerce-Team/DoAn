@@ -9,6 +9,7 @@ import ecommerce.common.constant.EntityStatus;
 import ecommerce.admin.repository.ProductRepository;
 import ecommerce.admin.repository.ProductImageRepository;
 import ecommerce.admin.repository.ProductVariantRepository;
+import ecommerce.admin.repository.ReviewRepository;
 import ecommerce.admin.service.ProductService;
 import ecommerce.common.response.PageResponse;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +19,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import ecommerce.common.exception.ResourceNotFoundException;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.text.Normalizer;
 import java.time.LocalDateTime;
@@ -29,6 +33,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
     private final ProductImageRepository productImageRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final ReviewRepository reviewRepository;
     private final ecommerce.admin.service.EmbeddingSyncService embeddingSyncService;
 
     @Override
@@ -39,13 +44,38 @@ public class ProductServiceImpl implements ProductService {
             EntityStatus status, 
             java.math.BigDecimal minPrice, 
             java.math.BigDecimal maxPrice, 
+            String ratingSort,
             int page, 
             int size) {
-        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
-        Page<Product> productPage = productRepository.findProductsByFilter(
-                keyword, categoryId, gender, status, minPrice, maxPrice, pageable);
+        String normalizedRatingSort = ratingSort != null ? ratingSort.trim().toUpperCase() : "";
+        Page<Product> productPage;
+        if ("HIGHEST".equals(normalizedRatingSort) || "DESC".equals(normalizedRatingSort)) {
+            Pageable unsortedPageable = ecommerce.common.util.PageUtil.pageRequest(page, size);
+            productPage = productRepository.findProductsByFilterOrderByRatingDesc(
+                    keyword, categoryId, gender, status, minPrice, maxPrice, unsortedPageable);
+        } else if ("LOWEST".equals(normalizedRatingSort) || "ASC".equals(normalizedRatingSort)) {
+            Pageable unsortedPageable = ecommerce.common.util.PageUtil.pageRequest(page, size);
+            productPage = productRepository.findProductsByFilterOrderByRatingAsc(
+                    keyword, categoryId, gender, status, minPrice, maxPrice, unsortedPageable);
+        } else {
+            Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
+            productPage = productRepository.findProductsByFilter(
+                    keyword, categoryId, gender, status, minPrice, maxPrice, pageable);
+        }
+
+        List<Long> productIds = productPage.getContent().stream().map(Product::getId).toList();
+        Map<Long, double[]> ratingStatsMap = loadRatingStats(productIds);
+
         List<ProductResponse> content = productPage.getContent().stream().map(p -> {
             ProductResponse res = mapToResponse(p);
+            double[] stats = ratingStatsMap.get(p.getId());
+            if (stats != null) {
+                res.setAverageRating(Math.round(stats[0] * 10.0) / 10.0);
+                res.setReviewCount((long) stats[1]);
+            } else {
+                res.setAverageRating(0.0);
+                res.setReviewCount(0L);
+            }
             List<ProductImageResponse> images = productImageRepository.findByProductId(p.getId()).stream().map(img -> {
                 ProductImageResponse iRes = new ProductImageResponse();
                 iRes.setId(img.getId());
@@ -69,11 +99,39 @@ public class ProductServiceImpl implements ProductService {
                 .build();
     }
 
+    private Map<Long, double[]> loadRatingStats(List<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, double[]> map = new HashMap<>();
+        List<Object[]> rows = reviewRepository.findRatingStatsByProductIds(productIds);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row != null && row.length >= 3 && row[0] != null) {
+                    Long prodId = ((Number) row[0]).longValue();
+                    double avg = row[1] != null ? ((Number) row[1]).doubleValue() : 0.0;
+                    double count = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
+                    map.put(prodId, new double[]{avg, count});
+                }
+            }
+        }
+        return map;
+    }
+
     @Override
     public ProductResponse getProductById(Long id) {
         Product p = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
         ProductResponse response = mapToResponse(p);
+        Map<Long, double[]> ratingStatsMap = loadRatingStats(List.of(id));
+        double[] stats = ratingStatsMap.get(id);
+        if (stats != null) {
+            response.setAverageRating(Math.round(stats[0] * 10.0) / 10.0);
+            response.setReviewCount((long) stats[1]);
+        } else {
+            response.setAverageRating(0.0);
+            response.setReviewCount(0L);
+        }
 
         List<ProductImageResponse> images = productImageRepository.findByProductId(id).stream().map(img -> {
             ProductImageResponse res = new ProductImageResponse();

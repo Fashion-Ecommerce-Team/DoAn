@@ -7,9 +7,9 @@ import { Input } from '@admin/components/ui/input';
 import { Label } from '@admin/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@admin/components/ui/select';
 import { PolicyDocumentRequest, PolicyDocumentResponse } from '../../types';
-import { createPolicy, updatePolicy } from '../../services';
+import { createPolicy, updatePolicy, downloadPolicyFile } from '../../services';
 import { toast } from 'sonner';
-import { UploadCloud, FileText, CheckCircle2, X } from 'lucide-react';
+import { UploadCloud, FileText, CheckCircle2, X, Download } from 'lucide-react';
 
 interface PolicyFormDialogProps {
   open: boolean;
@@ -263,15 +263,21 @@ export default function PolicyFormDialog({ open, onOpenChange, policy, onSuccess
                     <FileText className="w-4 h-4 text-slate-400" />
                     <span>File hiện tại: <strong>{policy.fileName}</strong></span>
                   </div>
-                  {policy.fileUrl && (
-                    <a
-                      href={policy.fileUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[#0099FF] font-bold hover:underline"
+                  {(policy.fileUrl || policy.fileName) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await downloadPolicyFile(policy.id, policy.fileName || undefined);
+                        } catch {
+                          toast.error('Không thể tải file đính kèm');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 text-[#0099FF] font-bold hover:underline shrink-0 cursor-pointer"
                     >
-                      Xem file gốc
-                    </a>
+                      <Download className="w-3.5 h-3.5" />
+                      Tải file gốc
+                    </button>
                   )}
                 </div>
               )}

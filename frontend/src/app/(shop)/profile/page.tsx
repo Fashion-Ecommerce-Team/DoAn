@@ -35,7 +35,8 @@ import {
   ExternalLink,
   Ban,
   ChevronDown,
-  Loader2
+  Loader2,
+  RotateCcw
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -129,6 +130,8 @@ function ProfileContent() {
   const [orderDetailLoading, setOrderDetailLoading] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
+  const [returnReason, setReturnReason] = useState('');
+  const [returningOrderId, setReturningOrderId] = useState<number | null>(null);
 
   // Sync tab with URL
   useEffect(() => {
@@ -212,6 +215,7 @@ function ProfileContent() {
   const handleOpenOrderDetail = async (orderId: number) => {
     setOrderDetailLoading(true);
     setCancelReason('');
+    setReturnReason('');
     try {
       const [detail, items, history] = await Promise.all([
         orderApi.getOrderDetail(orderId),
@@ -246,6 +250,48 @@ function ProfileContent() {
     }
   };
 
+  const handleRequestReturn = async (orderId: number) => {
+    const reason = returnReason.trim();
+    if (!reason) {
+      toast.error('Vui lòng nhập lý do hoàn hàng');
+      return;
+    }
+    setReturningOrderId(orderId);
+    try {
+      await orderApi.requestReturn(orderId, reason);
+      toast.success(`Đã gửi yêu cầu hoàn hàng cho đơn #${orderId}`);
+      setReturnReason('');
+      await loadOrders();
+      if (selectedOrderModal?.orderId === orderId) {
+        await handleOpenOrderDetail(orderId);
+      }
+    } catch (err: unknown) {
+      const apiErr = err as ApiError;
+      toast.error(apiErr.response?.data?.message || 'Không thể gửi yêu cầu hoàn hàng');
+    } finally {
+      setReturningOrderId(null);
+    }
+  };
+
+  const getOrderStatusLabel = (status: string) => {
+    switch ((status || '').toUpperCase()) {
+      case 'PENDING': return 'Chờ xác nhận';
+      case 'CONFIRMED':
+      case 'PROCESSING': return 'Đã xác nhận';
+      case 'SHIPPED':
+      case 'SHIPPING':
+      case 'DELIVERING': return 'Đang giao hàng';
+      case 'COMPLETED':
+      case 'DELIVERED': return 'Hoàn thành';
+      case 'CANCELLED': return 'Đã hủy';
+      case 'RETURN_REQUESTED': return 'Chờ xác nhận hoàn hàng';
+      case 'RETURN_APPROVED': return 'Xác nhận hoàn hàng';
+      case 'RETURN_SHIPPING': return 'Giao về';
+      case 'RETURN_COMPLETED': return 'Hoàn tất hoàn hàng';
+      default: return status;
+    }
+  };
+
   const getOrderStatusBadge = (status: string) => {
     const st = (status || '').toUpperCase();
     if (st === 'PENDING') {
@@ -254,11 +300,23 @@ function ProfileContent() {
     if (st === 'CONFIRMED' || st === 'PROCESSING') {
       return <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">Đang xử lý</span>;
     }
-    if (st === 'SHIPPING' || st === 'DELIVERING') {
+    if (st === 'SHIPPED' || st === 'SHIPPING' || st === 'DELIVERING') {
       return <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">Đang giao hàng</span>;
     }
     if (st === 'COMPLETED' || st === 'DELIVERED') {
       return <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">Hoàn thành</span>;
+    }
+    if (st === 'RETURN_REQUESTED') {
+      return <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-orange-50 text-orange-700 border border-orange-200">Chờ xác nhận hoàn hàng</span>;
+    }
+    if (st === 'RETURN_APPROVED') {
+      return <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-cyan-50 text-cyan-700 border border-cyan-200">Xác nhận hoàn hàng</span>;
+    }
+    if (st === 'RETURN_SHIPPING') {
+      return <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">Giao về</span>;
+    }
+    if (st === 'RETURN_COMPLETED') {
+      return <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-violet-50 text-violet-700 border border-violet-200">Hoàn tất hoàn hàng</span>;
     }
     if (st === 'CANCELLED') {
       return <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-red-50 text-red-700 border border-red-200">Đã hủy</span>;
@@ -1074,6 +1132,7 @@ function ProfileContent() {
                     { key: 'PENDING', label: 'Chờ xác nhận' },
                     { key: 'PROCESSING', label: 'Đang xử lý / Giao' },
                     { key: 'COMPLETED', label: 'Hoàn thành' },
+                    { key: 'RETURN', label: 'Hoàn hàng' },
                     { key: 'CANCELLED', label: 'Đã hủy' },
                   ].map((f) => (
                     <button
@@ -1101,10 +1160,13 @@ function ProfileContent() {
                     if (orderFilter === 'ALL') return true;
                     const st = (o.status || '').toUpperCase();
                     if (orderFilter === 'PROCESSING') {
-                      return ['CONFIRMED', 'PROCESSING', 'SHIPPING', 'DELIVERING'].includes(st);
+                      return ['CONFIRMED', 'PROCESSING', 'SHIPPED', 'SHIPPING', 'DELIVERING'].includes(st);
                     }
                     if (orderFilter === 'COMPLETED') {
                       return ['COMPLETED', 'DELIVERED'].includes(st);
+                    }
+                    if (orderFilter === 'RETURN') {
+                      return ['RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPING', 'RETURN_COMPLETED'].includes(st);
                     }
                     return st === orderFilter;
                   });
@@ -1347,7 +1409,7 @@ function ProfileContent() {
                       {selectedOrderHistory.map((h) => (
                         <div key={h.historyId} className="flex items-start justify-between gap-2">
                           <div>
-                            <span className="font-bold text-neutral-900">{h.newStatus}</span>
+                            <span className="font-bold text-neutral-900">{getOrderStatusLabel(h.newStatus)}</span>
                             {h.note && <span className="text-neutral-600"> — {h.note}</span>}
                           </div>
                           <span className="text-neutral-400 font-mono text-[11px] shrink-0">
@@ -1380,6 +1442,33 @@ function ProfileContent() {
                         className="px-4 py-2 bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
                       >
                         {cancellingOrderId === selectedOrderModal.orderId ? 'Đang hủy...' : 'Xác nhận hủy'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Yêu cầu hoàn hàng nếu đơn đã COMPLETED */}
+                {(selectedOrderModal.status?.toUpperCase() === 'COMPLETED' ||
+                  selectedOrderModal.status?.toUpperCase() === 'DELIVERED') && (
+                  <div className="p-4 bg-orange-50/60 border border-orange-200 mb-4 space-y-2.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-orange-700 flex items-center gap-1.5">
+                      <RotateCcw size={14} /> Yêu cầu hoàn hàng
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={returnReason}
+                        onChange={(e) => setReturnReason(e.target.value)}
+                        placeholder="Nhập lý do hoàn hàng (ví dụ: Sản phẩm lỗi, sai kích cỡ)..."
+                        className="flex-1 px-3 py-2 bg-white border border-orange-200 text-xs focus:border-orange-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={returningOrderId === selectedOrderModal.orderId}
+                        onClick={() => handleRequestReturn(selectedOrderModal.orderId)}
+                        className="px-4 py-2 bg-orange-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-orange-700 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                      >
+                        {returningOrderId === selectedOrderModal.orderId ? 'Đang gửi...' : 'Gửi yêu cầu hoàn'}
                       </button>
                     </div>
                   </div>

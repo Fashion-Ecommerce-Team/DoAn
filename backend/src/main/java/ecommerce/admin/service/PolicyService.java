@@ -9,9 +9,14 @@ import java.util.Map;
 
 public interface PolicyService {
 
+    record DownloadedPolicyFile(byte[] bytes, String fileName, String contentType) {
+    }
+
     PageResponse<PolicyDocumentResponse> getList(String search, String category, String status, int page, int size);
 
     PolicyDocumentResponse getById(Long id);
+
+    DownloadedPolicyFile downloadAttachment(Long id);
 
     PolicyDocumentResponse create(PolicyDocumentRequest request, MultipartFile file);
 

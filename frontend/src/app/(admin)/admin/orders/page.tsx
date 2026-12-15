@@ -42,13 +42,30 @@ export default function OrderPage() {
     loadOrders();
   }, [search, status, page]);
 
-  const handleUpdateStatus = async (id: number, newStatus: string) => {
+  const getStatusLabel = (statusStr: string) => {
+    switch (statusStr) {
+      case 'PENDING': return 'Chờ xử lý';
+      case 'CONFIRMED': return 'Đã xác nhận';
+      case 'SHIPPED': return 'Đang giao hàng';
+      case 'COMPLETED': return 'Hoàn thành';
+      case 'CANCELLED': return 'Đã hủy';
+      case 'RETURN_REQUESTED': return 'Chờ xác nhận hoàn hàng';
+      case 'RETURN_APPROVED': return 'Xác nhận hoàn hàng';
+      case 'RETURN_SHIPPING': return 'Giao về';
+      case 'RETURN_COMPLETED': return 'Hoàn tất hoàn hàng';
+      default: return statusStr;
+    }
+  };
+
+  const handleUpdateStatus = async (id: number, newStatus: string, confirmMsg?: string) => {
+    if (confirmMsg && !confirm(confirmMsg)) return;
     try {
       await updateOrderStatus(id, newStatus);
-      toast.success(`Cập nhật trạng thái sang ${newStatus} thành công!`);
+      toast.success(`Cập nhật trạng thái sang "${getStatusLabel(newStatus)}" thành công!`);
       loadOrders();
-    } catch {
-      toast.error('Lỗi khi cập nhật trạng thái đơn hàng');
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { message?: string } } };
+      toast.error(err?.response?.data?.message || 'Lỗi khi cập nhật trạng thái đơn hàng');
     }
   };
 
@@ -100,7 +117,7 @@ export default function OrderPage() {
               setPage(0);
             }}
           >
-            <SelectTrigger className="w-full sm:w-[190px] border-slate-200 text-xs font-bold rounded-xl">
+            <SelectTrigger className="w-full sm:w-[220px] border-slate-200 text-xs font-bold rounded-xl">
               <SelectValue placeholder="Lọc theo trạng thái" />
             </SelectTrigger>
             <SelectContent>
@@ -109,6 +126,10 @@ export default function OrderPage() {
               <SelectItem value="CONFIRMED">Đã xác nhận</SelectItem>
               <SelectItem value="SHIPPED">Đang giao hàng</SelectItem>
               <SelectItem value="COMPLETED">Hoàn thành</SelectItem>
+              <SelectItem value="RETURN_REQUESTED">Chờ xác nhận hoàn hàng</SelectItem>
+              <SelectItem value="RETURN_APPROVED">Xác nhận hoàn hàng</SelectItem>
+              <SelectItem value="RETURN_SHIPPING">Giao về</SelectItem>
+              <SelectItem value="RETURN_COMPLETED">Hoàn tất hoàn hàng</SelectItem>
               <SelectItem value="CANCELLED">Đã hủy</SelectItem>
             </SelectContent>
           </Select>
@@ -139,7 +160,7 @@ export default function OrderPage() {
                 </TableRow>
               ) : orders.length > 0 ? (
                 orders.map((order) => {
-                  const canCancel = order.status !== 'CANCELLED' && order.status !== 'COMPLETED';
+                  const canCancel = order.status === 'PENDING' || order.status === 'CONFIRMED';
 
                   return (
                     <TableRow key={order.id} className="hover:bg-slate-50/70 transition-colors">
@@ -213,6 +234,62 @@ export default function OrderPage() {
                             className="h-8 px-2.5 rounded-lg text-xs font-semibold border-emerald-200 text-emerald-700 bg-emerald-50/70 hover:bg-emerald-100 hover:text-emerald-800 shadow-xs"
                           >
                             Hoàn thành
+                          </Button>
+                        )}
+
+                        {order.status === 'COMPLETED' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              handleUpdateStatus(
+                                order.id,
+                                'RETURN_REQUESTED',
+                                `Chuyển đơn hàng #${order.id} sang trạng thái "Chờ xác nhận hoàn hàng"?`
+                              )
+                            }
+                            className="h-8 px-2.5 rounded-lg text-xs font-semibold border-orange-200 text-orange-700 bg-orange-50/80 hover:bg-orange-100 hover:text-orange-800 shadow-xs"
+                          >
+                            Hoàn hàng
+                          </Button>
+                        )}
+
+                        {order.status === 'RETURN_REQUESTED' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleUpdateStatus(order.id, 'RETURN_APPROVED')}
+                            className="h-8 px-2.5 rounded-lg text-xs font-semibold border-cyan-200 text-cyan-700 bg-cyan-50/80 hover:bg-cyan-100 hover:text-cyan-800 shadow-xs"
+                          >
+                            Xác nhận hoàn
+                          </Button>
+                        )}
+
+                        {order.status === 'RETURN_APPROVED' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleUpdateStatus(order.id, 'RETURN_SHIPPING')}
+                            className="h-8 px-2.5 rounded-lg text-xs font-semibold border-indigo-200 text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100 hover:text-indigo-800 shadow-xs"
+                          >
+                            Giao về
+                          </Button>
+                        )}
+
+                        {order.status === 'RETURN_SHIPPING' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              handleUpdateStatus(
+                                order.id,
+                                'RETURN_COMPLETED',
+                                `Xác nhận hoàn tất hoàn hàng cho đơn #${order.id}? Tồn kho sẽ được hoàn lại và thanh toán sẽ chuyển sang "Đã hoàn tiền" (REFUNDED).`
+                              )
+                            }
+                            className="h-8 px-2.5 rounded-lg text-xs font-semibold border-violet-200 text-violet-700 bg-violet-50/80 hover:bg-violet-100 hover:text-violet-800 shadow-xs"
+                          >
+                            Hoàn tất hoàn
                           </Button>
                         )}
 

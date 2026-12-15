@@ -5,6 +5,7 @@ import ecommerce.common.response.ApiResponse;
 import ecommerce.order.dto.CancelOrderRequest;
 import ecommerce.order.dto.CreateOrderRequest;
 import ecommerce.order.dto.CreateOrderResponse;
+import ecommerce.order.dto.ReturnOrderRequest;
 import ecommerce.order.service.OrderService;
 import ecommerce.security.CustomUserDetails;
 import jakarta.validation.Valid;
@@ -127,6 +128,23 @@ public ResponseEntity<ApiResponse<Map<String, Object>>> cancelOrder(
 
     return ResponseEntity.ok(
             ApiResponse.success("Hủy đơn hàng thành công", result)
+    );
+}
+
+@PatchMapping("/{orderId}/return")
+public ResponseEntity<ApiResponse<Map<String, Object>>> requestReturn(
+        @AuthenticationPrincipal CustomUserDetails currentUser,
+        @PathVariable Long orderId,
+        @Valid @RequestBody ReturnOrderRequest request) {
+
+    Map<String, Object> result = orderService.requestReturn(
+            currentUser.getUserId(),
+            orderId,
+            request.getReason()
+    );
+
+    return ResponseEntity.ok(
+            ApiResponse.success("Đã gửi yêu cầu hoàn hàng thành công", result)
     );
 }
 

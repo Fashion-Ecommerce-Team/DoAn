@@ -18,13 +18,19 @@ public class QdrantClient {
     private final String collection;
     private final int vectorSize;
     private volatile boolean collectionEnsured = false;
+    private final java.util.Set<String> ensuredCustomCollections = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.Set<String> indexedPolicyCollections = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public QdrantClient(@Value("${qdrant.url}") String url,
                         @Value("${qdrant.api-key:}") String apiKey,
                         @Value("${qdrant.collection}") String collection,
                         @Value("${qdrant.vector-size}") int vectorSize) {
+        org.springframework.http.client.SimpleClientHttpRequestFactory rf =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        rf.setConnectTimeout(java.time.Duration.ofSeconds(5));
+        rf.setReadTimeout(java.time.Duration.ofSeconds(20));
         RestClient.Builder b = RestClient.builder()
-                .requestFactory(new org.springframework.http.client.SimpleClientHttpRequestFactory())
+                .requestFactory(rf)
                 .baseUrl(url);
         if (apiKey != null && !apiKey.isBlank()) {
             b.defaultHeader("api-key", apiKey);
@@ -62,8 +68,11 @@ public class QdrantClient {
         }
     }
 
-    /** Tao collection voi ten va vectorSize tuy chinh neu chua ton tai */
+    /** Tao collection voi ten va vectorSize tuy chinh neu chua ton tai (co cache) */
     public void ensureCollection(String customCollection, int size) {
+        if (ensuredCustomCollections.contains(customCollection)) {
+            return;
+        }
         boolean exists;
         try {
             rest.get().uri("/collections/{c}", customCollection).retrieve().toBodilessEntity();
@@ -71,13 +80,29 @@ public class QdrantClient {
         } catch (Exception e) {
             exists = false;
         }
-        if (exists) {
+        if (!exists) {
+            rest.put().uri("/collections/{c}", customCollection)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("vectors", Map.of("size", size, "distance", "Cosine")))
+                    .retrieve().toBodilessEntity();
+        }
+        ensuredCustomCollections.add(customCollection);
+    }
+
+    /** Dam bao collection policy + payload index chi tao 1 lan trong vong doi ung dung */
+    public void ensurePolicyCollectionWithIndexes(String customCollection, int size) {
+        if (indexedPolicyCollections.contains(customCollection)) {
             return;
         }
-        rest.put().uri("/collections/{c}", customCollection)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("vectors", Map.of("size", size, "distance", "Cosine")))
-                .retrieve().toBodilessEntity();
+        synchronized (this) {
+            if (indexedPolicyCollections.contains(customCollection)) {
+                return;
+            }
+            ensureCollection(customCollection, size);
+            createIndex(customCollection, "document_id", "integer");
+            createIndex(customCollection, "category", "keyword");
+            indexedPolicyCollections.add(customCollection);
+        }
     }
 
     public void createIndex(String customCollection, String field, String schema) {
@@ -106,10 +131,15 @@ public class QdrantClient {
 
     /** Upsert nhieu vector + payload trong 1 HTTP request de toi uu toc do dong bo hang loat */
     public void upsertBatch(List<Map<String, Object>> points, boolean wait) {
+        upsertBatch(collection, points, wait);
+    }
+
+    /** Upsert nhieu vector + payload vao collection tuy chon trong 1 HTTP request */
+    public void upsertBatch(String customCollection, List<Map<String, Object>> points, boolean wait) {
         if (points == null || points.isEmpty()) {
             return;
         }
-        rest.put().uri("/collections/{c}/points?wait=" + wait, collection)
+        rest.put().uri("/collections/{c}/points?wait=" + wait, customCollection)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("points", points))
                 .retrieve().toBodilessEntity();
@@ -162,6 +192,8 @@ public class QdrantClient {
         if (collection.equals(customCollection)) {
             collectionEnsured = false;
         }
+        ensuredCustomCollections.remove(customCollection);
+        indexedPolicyCollections.remove(customCollection);
     }
 
     /** Xoa sach toan bo points bang cach recreate collection voi vectorSize moi */

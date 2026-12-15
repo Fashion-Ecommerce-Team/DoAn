@@ -15,4 +15,6 @@ public interface CloudinaryService {
      */
     Map<String, Object> uploadFile(MultipartFile file, String folderName);
     Map<String, Object> deleteFile(String publicId);
+    String extractRawPublicIdFromUrl(String url);
+    byte[] downloadFile(String fileUrl);
 }

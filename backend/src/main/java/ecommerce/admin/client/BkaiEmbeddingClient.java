@@ -20,8 +20,12 @@ public class BkaiEmbeddingClient {
 
     public BkaiEmbeddingClient(@Value("${ai.policy-service.url:http://localhost:8001/api/v1/bkai}") String baseUrl,
                                @Value("${qdrant.policy-vector-size:768}") int expectedDimension) {
+        org.springframework.http.client.SimpleClientHttpRequestFactory rf =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        rf.setConnectTimeout(java.time.Duration.ofSeconds(5));
+        rf.setReadTimeout(java.time.Duration.ofSeconds(60));
         this.rest = RestClient.builder()
-                .requestFactory(new org.springframework.http.client.SimpleClientHttpRequestFactory())
+                .requestFactory(rf)
                 .baseUrl(baseUrl)
                 .build();
         this.expectedDimension = expectedDimension;
@@ -41,6 +45,9 @@ public class BkaiEmbeddingClient {
 
     @SuppressWarnings("unchecked")
     public List<List<Double>> embedTexts(List<String> texts) {
+        if (texts == null || texts.isEmpty()) {
+            return List.of();
+        }
         Map<String, Object> res = rest.post().uri("/embed/texts")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("texts", texts))
@@ -48,7 +55,17 @@ public class BkaiEmbeddingClient {
         if (res == null || res.get("embeddings") == null) {
             throw new IllegalStateException("AI service khong tra ve truong 'embeddings'");
         }
-        return (List<List<Double>>) res.get("embeddings");
+        List<List<Number>> rawList = (List<List<Number>>) res.get("embeddings");
+        return rawList.stream()
+                .map(vec -> {
+                    List<Double> converted = vec.stream().map(Number::doubleValue).toList();
+                    if (converted.size() != expectedDimension) {
+                        throw new IllegalStateException("So chieu vector BKAI sai: nhan " + converted.size()
+                                + ", can " + expectedDimension);
+                    }
+                    return converted;
+                })
+                .toList();
     }
 
     @SuppressWarnings("unchecked")

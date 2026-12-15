@@ -12,7 +12,8 @@ export const getProducts = async (
   gender?: string,
   status?: string,
   minPrice?: number,
-  maxPrice?: number
+  maxPrice?: number,
+  ratingSort?: string
 ) => {
   const params = new URLSearchParams();
   params.append('page', page.toString());
@@ -23,6 +24,7 @@ export const getProducts = async (
   if (status && status !== 'ALL') params.append('status', status);
   if (minPrice !== undefined && minPrice !== null && !isNaN(minPrice)) params.append('minPrice', minPrice.toString());
   if (maxPrice !== undefined && maxPrice !== null && !isNaN(maxPrice)) params.append('maxPrice', maxPrice.toString());
+  if (ratingSort && ratingSort !== 'ALL') params.append('ratingSort', ratingSort);
 
   const response = await apiClient.get<ApiResponse<PageResponse<ProductResponse>>>(`${BASE_URL}?${params.toString()}`);
   return response.data.data;

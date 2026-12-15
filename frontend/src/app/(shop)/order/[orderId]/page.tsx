@@ -11,6 +11,7 @@ import {
   Clock,
   Ban,
   ShoppingBag,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -24,6 +25,38 @@ function formatPrice(value: number) {
   return Number(value || 0).toLocaleString('vi-VN') + '₫';
 }
 
+function getOrderStatusLabel(status?: string | null) {
+  switch ((status || '').toUpperCase()) {
+    case 'PENDING': return 'Chờ xác nhận';
+    case 'CONFIRMED': return 'Đã xác nhận';
+    case 'SHIPPED':
+    case 'SHIPPING':
+    case 'DELIVERING': return 'Đang giao hàng';
+    case 'COMPLETED':
+    case 'DELIVERED': return 'Hoàn thành';
+    case 'CANCELLED': return 'Đã hủy';
+    case 'RETURN_REQUESTED': return 'Chờ xác nhận hoàn hàng';
+    case 'RETURN_APPROVED': return 'Xác nhận hoàn hàng';
+    case 'RETURN_SHIPPING': return 'Giao về';
+    case 'RETURN_COMPLETED': return 'Hoàn tất hoàn hàng';
+    default: return status || '---';
+  }
+}
+
+function getPaymentStatusLabel(status?: string | null) {
+  switch ((status || '').toUpperCase()) {
+    case 'PENDING': return 'Chờ thanh toán';
+    case 'PAID':
+    case 'SUCCESS':
+    case 'COMPLETED': return 'Đã thanh toán';
+    case 'FAILED': return 'Thất bại';
+    case 'EXPIRED': return 'Hết hạn';
+    case 'REFUNDED': return 'Đã hoàn tiền';
+    case 'CANCELLED': return 'Đã hủy';
+    default: return status || 'Chờ thanh toán';
+  }
+}
+
 export default function OrderDetailPage() {
   const params = useParams();
   const orderId = Number(params.orderId);
@@ -35,6 +68,8 @@ export default function OrderDetailPage() {
   const [error, setError] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [returnReason, setReturnReason] = useState('');
+  const [returning, setReturning] = useState(false);
 
   const loadOrderData = useCallback(async () => {
     if (!Number.isSafeInteger(orderId) || orderId <= 0) {
@@ -78,6 +113,29 @@ export default function OrderDetailPage() {
       toast.error(msg);
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const handleRequestReturn = async () => {
+    if (!order) return;
+    const reason = returnReason.trim();
+    if (!reason) {
+      toast.error('Vui lòng nhập lý do hoàn hàng');
+      return;
+    }
+    setReturning(true);
+    try {
+      await orderApi.requestReturn(order.orderId, reason);
+      toast.success(`Đã gửi yêu cầu hoàn hàng cho đơn #${order.orderId}`);
+      setReturnReason('');
+      await loadOrderData();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || 'Không thể gửi yêu cầu hoàn hàng';
+      toast.error(msg);
+    } finally {
+      setReturning(false);
     }
   };
 
@@ -142,7 +200,7 @@ export default function OrderDetailPage() {
 
           <div className="flex justify-between">
             <span className="text-neutral-500">Trạng thái đơn hàng</span>
-            <strong>{order.status}</strong>
+            <strong>{getOrderStatusLabel(order.status)}</strong>
           </div>
 
           <div className="flex justify-between">
@@ -158,7 +216,7 @@ export default function OrderDetailPage() {
 
           <div className="flex justify-between">
             <span className="text-neutral-500">Trạng thái thanh toán</span>
-            <strong>{order.paymentStatus || 'PENDING'}</strong>
+            <strong>{getPaymentStatusLabel(order.paymentStatus)}</strong>
           </div>
 
           {order.cancelReason && (
@@ -255,7 +313,7 @@ export default function OrderDetailPage() {
                 >
                   <div>
                     <span className="font-bold text-neutral-900">
-                      {h.newStatus}
+                      {getOrderStatusLabel(h.newStatus)}
                     </span>
                     {h.note && (
                       <span className="text-neutral-600"> — {h.note}</span>
@@ -326,6 +384,33 @@ export default function OrderDetailPage() {
                 className="px-5 py-2 bg-red-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-red-700 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {cancelling ? 'Đang hủy...' : 'Xác nhận hủy đơn'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Yêu cầu hoàn hàng khi đơn đã COMPLETED */}
+        {(order.status?.toUpperCase() === 'COMPLETED' ||
+          order.status?.toUpperCase() === 'DELIVERED') && (
+          <div className="mt-6 border border-orange-200 bg-orange-50/60 p-4 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-orange-700 flex items-center gap-1.5">
+              <RotateCcw size={14} /> Yêu cầu hoàn hàng
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                placeholder="Nhập lý do hoàn hàng (ví dụ: Sản phẩm lỗi, không đúng kích cỡ...)..."
+                className="flex-1 px-3 py-2 bg-white border border-orange-200 text-xs focus:border-orange-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={returning}
+                onClick={handleRequestReturn}
+                className="px-5 py-2 bg-orange-600 text-white text-xs font-bold uppercase tracking-wider hover:bg-orange-700 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {returning ? 'Đang gửi...' : 'Gửi yêu cầu hoàn hàng'}
               </button>
             </div>
           </div>

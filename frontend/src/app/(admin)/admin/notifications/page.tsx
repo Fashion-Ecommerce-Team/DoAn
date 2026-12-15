@@ -10,6 +10,8 @@ import {
 import { toast } from 'sonner';
 import { Bell, Send, Users, User, RefreshCw, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
+import UserSearchPicker from '@/features/admin/components/notifications/UserSearchPicker';
+import { UserResponse } from '@admin/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@admin/components/ui/card';
 import { Button } from '@admin/components/ui/button';
 
@@ -19,7 +21,7 @@ const PAGE_SIZE = 8;
 
 export default function AdminNotificationsPage() {
   const [mode, setMode] = useState<TargetMode>('BROADCAST');
-  const [userId, setUserId] = useState('');
+  const [selectedUser, setSelectedUser] = useState<UserResponse | null>(null);
   const [type, setType] = useState<NotificationType>('SYSTEM');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
@@ -66,14 +68,13 @@ export default function AdminNotificationsPage() {
         });
         toast.success(res.message);
       } else {
-        const parsedId = Number(userId);
-        if (!parsedId || parsedId <= 0) {
-          toast.error('Vui lòng nhập User ID hợp lệ');
+        if (!selectedUser) {
+          toast.error('Vui lòng tìm và chọn người dùng nhận thông báo');
           setSending(false);
           return;
         }
         const res = await notificationApi.adminSendToUser({
-          userId: parsedId,
+          userId: selectedUser.id,
           title: title.trim(),
           message: message.trim(),
           type,
@@ -83,7 +84,7 @@ export default function AdminNotificationsPage() {
 
       setTitle('');
       setMessage('');
-      setUserId('');
+      setSelectedUser(null);
       if (page === 0) {
         loadRecent();
       } else {
@@ -142,52 +143,42 @@ export default function AdminNotificationsPage() {
                 }`}
               >
                 <User size={16} />
-                Một người dùng (ID)
+                Một người dùng
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {mode === 'SINGLE' && (
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Phân loại thông báo
+                    Tìm người dùng nhận thông báo <span className="text-rose-500">*</span>
                   </label>
-                  <select
-                    value={type}
-                    onChange={(e) => setType(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-900 focus:outline-none focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/25 transition-colors"
-                  >
-                    <option value="SYSTEM" className="bg-white text-slate-900">
-                      Hệ thống (SYSTEM)
-                    </option>
-                    <option value="PROMOTION" className="bg-white text-slate-900">
-                      Khuyến mãi (PROMOTION)
-                    </option>
-                    <option value="ORDER" className="bg-white text-slate-900">
-                      Đơn hàng (ORDER)
-                    </option>
-                    <option value="ACCOUNT" className="bg-white text-slate-900">
-                      Tài khoản (ACCOUNT)
-                    </option>
-                  </select>
+                  <UserSearchPicker selectedUser={selectedUser} onSelect={setSelectedUser} />
                 </div>
+              )}
 
-                {mode === 'SINGLE' && (
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                      User ID người nhận <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={userId}
-                      onChange={(e) => setUserId(e.target.value)}
-                      placeholder="Ví dụ: 1"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/25 transition-colors"
-                    />
-                  </div>
-                )}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                  Phân loại thông báo
+                </label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-900 focus:outline-none focus:border-[#0099FF] focus:ring-2 focus:ring-[#0099FF]/25 transition-colors"
+                >
+                  <option value="SYSTEM" className="bg-white text-slate-900">
+                    Hệ thống (SYSTEM)
+                  </option>
+                  <option value="PROMOTION" className="bg-white text-slate-900">
+                    Khuyến mãi (PROMOTION)
+                  </option>
+                  <option value="ORDER" className="bg-white text-slate-900">
+                    Đơn hàng (ORDER)
+                  </option>
+                  <option value="ACCOUNT" className="bg-white text-slate-900">
+                    Tài khoản (ACCOUNT)
+                  </option>
+                </select>
               </div>
 
               <div>
@@ -239,6 +230,28 @@ export default function AdminNotificationsPage() {
           </CardHeader>
 
           <CardContent className="pt-5 flex-1 flex flex-col">
+            <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-2">
+              {mode === 'BROADCAST' ? (
+                <>
+                  <Users size={14} className="text-[#0099FF] shrink-0" />
+                  <span>Người nhận: Tất cả người dùng</span>
+                </>
+              ) : selectedUser ? (
+                <>
+                  <User size={14} className="text-[#0099FF] shrink-0" />
+                  <span className="truncate">
+                    Người nhận: <strong className="text-slate-900">{selectedUser.fullName}</strong>{' '}
+                    <span className="text-slate-500">({selectedUser.email})</span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <User size={14} className="text-slate-400 shrink-0" />
+                  <span className="text-slate-500">Người nhận: Chưa chọn người dùng</span>
+                </>
+              )}
+            </div>
+
             <div className="border border-slate-200/80 rounded-xl p-4 bg-slate-50/80">
               <div className="flex items-center gap-2 mb-2.5">
                 <span className="w-2 h-2 rounded-full bg-[#0099FF]" />

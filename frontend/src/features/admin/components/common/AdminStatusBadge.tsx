@@ -70,6 +70,30 @@ export default function AdminStatusBadge({
             dotColor: '#f43f5e',
             badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
           };
+        case 'RETURN_REQUESTED':
+          return {
+            label: 'Chờ xác nhận hoàn hàng',
+            dotColor: '#f97316',
+            badgeClass: 'bg-orange-50 text-orange-700 border-orange-200/80',
+          };
+        case 'RETURN_APPROVED':
+          return {
+            label: 'Xác nhận hoàn hàng',
+            dotColor: '#06b6d4',
+            badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200/80',
+          };
+        case 'RETURN_SHIPPING':
+          return {
+            label: 'Giao về',
+            dotColor: '#6366f1',
+            badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
+          };
+        case 'RETURN_COMPLETED':
+          return {
+            label: 'Hoàn tất hoàn hàng',
+            dotColor: '#7c3aed',
+            badgeClass: 'bg-violet-50 text-violet-700 border-violet-200/80',
+          };
         default:
           break;
       }

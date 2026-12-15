@@ -14,6 +14,7 @@ public interface ProductService {
             EntityStatus status, 
             BigDecimal minPrice, 
             BigDecimal maxPrice, 
+            String ratingSort,
             int page, 
             int size);
 

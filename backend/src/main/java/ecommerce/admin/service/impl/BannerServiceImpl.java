@@ -32,7 +32,8 @@ public class BannerServiceImpl implements BannerService {
 
     @Override
     public PageResponse<BannerResponse> getList(String search, String status, String position, int page, int size) {
-        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(
+                page, size, Sort.by(Sort.Order.asc("displayOrder"), Sort.Order.desc("createdAt")));
         Specification<Banner> spec = Specification.where(null);
         if (search != null && !search.trim().isEmpty()) {
             String keyword = "%" + search.trim().toLowerCase() + "%";
@@ -74,10 +75,9 @@ public class BannerServiceImpl implements BannerService {
         applyDefaultsAndValidate(entity);
         validateDisplayOrder(request.getDisplayOrder());
 
-        int order = request.getDisplayOrder() != null ? request.getDisplayOrder() : nextOrder(entity.getPosition());
-        // Trùng thứ tự: đẩy các banner từ thứ tự này trở đi lên 1 bậc để chèn banner
-        // mới vào
-        shiftUpFrom(entity.getPosition(), order, null);
+        // Mặc định banner mới luôn đứng thứ tự 1, đẩy các banner cũ xuống dưới theo bậc thang (2, 3, ...)
+        int order = request.getDisplayOrder() != null ? request.getDisplayOrder() : 1;
+        shiftForInsert(entity.getPosition(), order, null);
         entity.setDisplayOrder(order);
         return mapToResponse(repository.save(entity));
     }
@@ -98,9 +98,8 @@ public class BannerServiceImpl implements BannerService {
         if (request.getDisplayOrder() != null) {
             order = request.getDisplayOrder();
         } else {
-            // Không nhập thứ tự: giữ nguyên nếu cùng vị trí, ngược lại lấy thứ tự tiếp theo
-            // của vị trí mới
-            order = (samePosition && oldOrder != null) ? oldOrder : nextOrder(entity.getPosition());
+            // Không nhập thứ tự: giữ nguyên nếu cùng vị trí, ngược lại mặc định 1 ở vị trí mới
+            order = (samePosition && oldOrder != null) ? oldOrder : 1;
         }
 
         if (samePosition && oldOrder != null) {
@@ -114,10 +113,14 @@ public class BannerServiceImpl implements BannerService {
             }
         } else {
             // Đổi sang vị trí khác (hoặc dữ liệu cũ chưa có thứ tự): chèn vào vị trí đích
-            shiftUpFrom(entity.getPosition(), order, entity.getId());
+            shiftForInsert(entity.getPosition(), order, entity.getId());
         }
         entity.setDisplayOrder(order);
-        return mapToResponse(repository.save(entity));
+        Banner saved = repository.save(entity);
+        if (!samePosition && oldPosition != null) {
+            resequencePosition(oldPosition);
+        }
+        return mapToResponse(saved);
     }
 
     @Override
@@ -133,12 +136,18 @@ public class BannerServiceImpl implements BannerService {
     }
 
     @Override
+    @Transactional
     public void delete(Long id) {
         Banner entity = findById(id);
+        String position = entity.getPosition();
         if (entity.getCloudinaryPublicId() != null && !entity.getCloudinaryPublicId().isEmpty()) {
             cloudinaryService.deleteImage(entity.getCloudinaryPublicId());
         }
         repository.delete(entity);
+        repository.flush();
+        if (position != null) {
+            resequencePosition(position);
+        }
     }
 
     /** Gán giá trị mặc định và kiểm tra position/status hợp lệ. */
@@ -169,19 +178,6 @@ public class BannerServiceImpl implements BannerService {
         }
     }
 
-    /**
-     * Thứ tự tiếp theo = thứ tự lớn nhất hiện có trong cùng vị trí + 1 (chưa có
-     * banner nào thì là 1).
-     */
-    private int nextOrder(String position) {
-        Specification<Banner> spec = (root, query, cb) -> cb.equal(root.get("position"), position);
-        Page<Banner> top = repository.findAll(spec, PageRequest.of(0, 1, Sort.by("displayOrder").descending()));
-        if (top.isEmpty() || top.getContent().get(0).getDisplayOrder() == null) {
-            return 1;
-        }
-        return top.getContent().get(0).getDisplayOrder() + 1;
-    }
-
     private Banner findByPositionAndOrder(String position, int order, Long excludeId) {
         Specification<Banner> spec = (root, query, cb) -> cb.and(
                 cb.equal(root.get("position"), position),
@@ -190,21 +186,67 @@ public class BannerServiceImpl implements BannerService {
         return repository.findAll(spec).stream().findFirst().orElse(null);
     }
 
+    private List<Banner> findOrderedByPosition(String position, Long excludeId) {
+        Specification<Banner> spec = (root, query, cb) -> {
+            if (excludeId != null) {
+                return cb.and(
+                        cb.equal(root.get("position"), position),
+                        cb.notEqual(root.get("id"), excludeId));
+            }
+            return cb.equal(root.get("position"), position);
+        };
+        List<Banner> list = new java.util.ArrayList<>(repository.findAll(spec));
+        list.sort(java.util.Comparator
+                .comparing(Banner::getDisplayOrder, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+                .thenComparing(Banner::getCreatedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                .thenComparing(Banner::getId, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        return list;
+    }
+
     /**
-     * Nếu thứ tự {@code order} đã tồn tại trong vị trí này thì đẩy các banner có
-     * thứ tự >= order lên 1 bậc.
+     * Khi chèn banner mới vào {@code insertOrder}:
+     * - Nếu {@code insertOrder == 1}: đẩy toàn bộ banner hiện có xuống lần lượt 2, 3, 4, ...
+     * - Nếu {@code insertOrder > 1}: khi trùng thứ tự, đẩy các banner có thứ tự >= insertOrder xuống theo bậc thang.
      */
-    private void shiftUpFrom(String position, int order, Long excludeId) {
-        if (findByPositionAndOrder(position, order, excludeId == null ? -1L : excludeId) == null) {
+    private void shiftForInsert(String position, int insertOrder, Long excludeId) {
+        List<Banner> existing = findOrderedByPosition(position, excludeId);
+        if (existing.isEmpty()) {
             return;
         }
-        Specification<Banner> spec = (root, query, cb) -> cb.and(
-                cb.equal(root.get("position"), position),
-                cb.greaterThanOrEqualTo(root.get("displayOrder"), order),
-                cb.notEqual(root.get("id"), excludeId == null ? -1L : excludeId));
-        List<Banner> toShift = repository.findAll(spec);
-        toShift.forEach(b -> b.setDisplayOrder(b.getDisplayOrder() + 1));
+        if (insertOrder == 1) {
+            int next = 2;
+            for (Banner b : existing) {
+                b.setDisplayOrder(next++);
+            }
+            repository.saveAll(existing);
+            return;
+        }
+        boolean hasConflict = existing.stream()
+                .anyMatch(b -> b.getDisplayOrder() != null && b.getDisplayOrder().equals(insertOrder));
+        if (!hasConflict) {
+            return;
+        }
+        List<Banner> toShift = existing.stream()
+                .filter(b -> b.getDisplayOrder() == null || b.getDisplayOrder() >= insertOrder)
+                .collect(Collectors.toList());
+        int next = insertOrder + 1;
+        for (Banner b : toShift) {
+            b.setDisplayOrder(next++);
+        }
         repository.saveAll(toShift);
+    }
+
+    /** Chuẩn hóa lại thứ tự hiển thị liên tục 1, 2, 3, ... trong một vị trí. */
+    private void resequencePosition(String position) {
+        List<Banner> remaining = findOrderedByPosition(position, null);
+        if (remaining.isEmpty()) {
+            return;
+        }
+        int order = 1;
+        for (Banner b : remaining) {
+            b.setDisplayOrder(order++);
+        }
+        repository.saveAll(remaining);
     }
 
     private Banner findById(Long id) {
