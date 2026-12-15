@@ -91,6 +91,74 @@ public class PolicyServiceImpl implements PolicyService {
     }
 
     @Override
+    public DownloadedPolicyFile downloadAttachment(Long id) {
+        PolicyDocument doc = documentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu chính sách #" + id));
+
+        String fallbackBase = (doc.getSlug() != null && !doc.getSlug().isBlank())
+                ? doc.getSlug()
+                : ("policy-" + doc.getId());
+        String originalFileName = (doc.getFileName() != null && !doc.getFileName().isBlank())
+                ? doc.getFileName().trim()
+                : (fallbackBase + ".txt");
+
+        if (doc.getFileUrl() != null && !doc.getFileUrl().isBlank()) {
+            try {
+                byte[] bytes = cloudinaryService.downloadFile(doc.getFileUrl());
+                return new DownloadedPolicyFile(bytes, originalFileName, resolveContentType(originalFileName));
+            } catch (Exception e) {
+                log.warn("Không thể tải file gốc trên Cloudinary cho policy #{} ({}): {}", id, doc.getFileUrl(), e.getMessage());
+                if (doc.getContent() != null && !doc.getContent().isBlank()) {
+                    String txtName = stripExtension(originalFileName) + ".txt";
+                    return new DownloadedPolicyFile(
+                            doc.getContent().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                            txtName,
+                            "text/plain; charset=UTF-8"
+                    );
+                }
+                throw new RuntimeException("Không thể tải file đính kèm: " + e.getMessage());
+            }
+        }
+
+        if (doc.getContent() != null && !doc.getContent().isBlank()) {
+            String txtName = fallbackBase + ".txt";
+            return new DownloadedPolicyFile(
+                    doc.getContent().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    txtName,
+                    "text/plain; charset=UTF-8"
+            );
+        }
+
+        throw new ResourceNotFoundException("Tài liệu chính sách #" + id + " chưa có file đính kèm hoặc nội dung");
+    }
+
+    private String resolveContentType(String fileName) {
+        String lower = fileName != null ? fileName.toLowerCase(Locale.ROOT) : "";
+        if (lower.endsWith(".pdf")) {
+            return "application/pdf";
+        }
+        if (lower.endsWith(".docx")) {
+            return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        }
+        if (lower.endsWith(".doc")) {
+            return "application/msword";
+        }
+        if (lower.endsWith(".md")) {
+            return "text/markdown; charset=UTF-8";
+        }
+        if (lower.endsWith(".txt")) {
+            return "text/plain; charset=UTF-8";
+        }
+        return "application/octet-stream";
+    }
+
+    private String stripExtension(String fileName) {
+        if (fileName == null || fileName.isBlank()) return "policy";
+        int dotIdx = fileName.lastIndexOf('.');
+        return dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName;
+    }
+
+    @Override
     @Transactional
     public PolicyDocumentResponse create(PolicyDocumentRequest request, MultipartFile file) {
         String title = request.getTitle() != null ? request.getTitle().trim() : "";
@@ -180,7 +248,7 @@ public class PolicyServiceImpl implements PolicyService {
             try {
                 if (doc.getFileUrl() != null && !doc.getFileUrl().isBlank()) {
                     try {
-                        String oldPublicId = cloudinaryService.extractPublicIdFromUrl(doc.getFileUrl());
+                        String oldPublicId = cloudinaryService.extractRawPublicIdFromUrl(doc.getFileUrl());
                         if (oldPublicId != null) {
                             cloudinaryService.deleteFile(oldPublicId);
                         }
@@ -248,7 +316,7 @@ public class PolicyServiceImpl implements PolicyService {
         // 2. Xóa file gốc trên Cloudinary nếu có
         if (doc.getFileUrl() != null && !doc.getFileUrl().isBlank()) {
             try {
-                String publicId = cloudinaryService.extractPublicIdFromUrl(doc.getFileUrl());
+                String publicId = cloudinaryService.extractRawPublicIdFromUrl(doc.getFileUrl());
                 if (publicId != null) {
                     cloudinaryService.deleteFile(publicId);
                 }
@@ -406,34 +474,73 @@ public class PolicyServiceImpl implements PolicyService {
             return;
         }
 
-        qdrantClient.ensureCollection(policyCollection, vectorSize);
-        qdrantClient.createIndex(policyCollection, "document_id", "integer");
-        qdrantClient.createIndex(policyCollection, "category", "keyword");
+        qdrantClient.ensurePolicyCollectionWithIndexes(policyCollection, vectorSize);
 
+        String category = doc.getCategory() != null ? doc.getCategory() : "GENERAL";
+        int batchSize = 32;
         int successCount = 0;
-        for (PolicyChunk chunk : chunks) {
+
+        for (int start = 0; start < chunks.size(); start += batchSize) {
+            List<PolicyChunk> batchChunks = chunks.subList(start, Math.min(start + batchSize, chunks.size()));
+            List<String> texts = batchChunks.stream().map(PolicyChunk::getChunkText).toList();
+
             try {
-                List<Double> vector = bkaiEmbeddingClient.embedText(chunk.getChunkText());
-                String pointId = (chunk.getQdrantPointId() != null && !chunk.getQdrantPointId().isBlank())
-                        ? chunk.getQdrantPointId()
-                        : UUID.randomUUID().toString();
+                // 1 request batch embed cho cả nhóm chunks thay vì gọi từng chunk một
+                List<List<Double>> vectors = bkaiEmbeddingClient.embedTexts(texts);
+                if (vectors.size() != batchChunks.size()) {
+                    throw new IllegalStateException("Số lượng vector trả về không khớp số chunks");
+                }
 
-                Map<String, Object> payload = Map.of(
-                        "document_id", documentId,
-                        "title", doc.getTitle(),
-                        "category", doc.getCategory() != null ? doc.getCategory() : "GENERAL",
-                        "chunk_index", chunk.getChunkIndex(),
-                        "content", chunk.getChunkText());
+                List<Map<String, Object>> points = new ArrayList<>(batchChunks.size());
+                for (int i = 0; i < batchChunks.size(); i++) {
+                    PolicyChunk chunk = batchChunks.get(i);
+                    String pointId = (chunk.getQdrantPointId() != null && !chunk.getQdrantPointId().isBlank())
+                            ? chunk.getQdrantPointId()
+                            : UUID.randomUUID().toString();
 
-                qdrantClient.upsert(policyCollection, pointId, vector, payload);
+                    Map<String, Object> payload = Map.of(
+                            "document_id", documentId,
+                            "title", doc.getTitle(),
+                            "category", category,
+                            "chunk_index", chunk.getChunkIndex(),
+                            "content", chunk.getChunkText());
 
-                chunk.setQdrantPointId(pointId);
-                chunk.setIsEmbedded(true);
-                chunkRepository.saveAndFlush(chunk);
-                successCount++;
-            } catch (Exception e) {
-                log.error("Lỗi khi embed chunk #{} của document #{}: {}", chunk.getChunkIndex(), documentId,
-                        e.getMessage());
+                    points.add(Map.of("id", pointId, "vector", vectors.get(i), "payload", payload));
+                    chunk.setQdrantPointId(pointId);
+                    chunk.setIsEmbedded(true);
+                }
+
+                // 1 request batch upsert lên Qdrant + 1 batch saveAll vào DB
+                qdrantClient.upsertBatch(policyCollection, points, true);
+                chunkRepository.saveAll(batchChunks);
+                successCount += batchChunks.size();
+            } catch (Exception batchEx) {
+                log.warn("Batch embed/upsert lỗi cho policy #{} (batch {}), fallback từng chunk: {}",
+                        documentId, start, batchEx.getMessage());
+                for (PolicyChunk chunk : batchChunks) {
+                    try {
+                        List<Double> vector = bkaiEmbeddingClient.embedText(chunk.getChunkText());
+                        String pointId = (chunk.getQdrantPointId() != null && !chunk.getQdrantPointId().isBlank())
+                                ? chunk.getQdrantPointId()
+                                : UUID.randomUUID().toString();
+
+                        Map<String, Object> payload = Map.of(
+                                "document_id", documentId,
+                                "title", doc.getTitle(),
+                                "category", category,
+                                "chunk_index", chunk.getChunkIndex(),
+                                "content", chunk.getChunkText());
+
+                        qdrantClient.upsert(policyCollection, pointId, vector, payload);
+                        chunk.setQdrantPointId(pointId);
+                        chunk.setIsEmbedded(true);
+                        chunkRepository.save(chunk);
+                        successCount++;
+                    } catch (Exception e) {
+                        log.error("Lỗi khi embed chunk #{} của document #{}: {}",
+                                chunk.getChunkIndex(), documentId, e.getMessage());
+                    }
+                }
             }
         }
 

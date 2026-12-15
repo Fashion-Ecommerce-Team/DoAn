@@ -6,10 +6,14 @@ import ecommerce.admin.service.PolicyService;
 import ecommerce.common.response.ApiResponse;
 import ecommerce.common.response.PageResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 @RestController
@@ -34,6 +38,19 @@ public class AdminPolicyController {
     public ApiResponse<PolicyDocumentResponse> getById(@PathVariable Long id) {
         return ApiResponse.success("Lấy chi tiết chính sách thành công",
                 policyService.getById(id));
+    }
+
+    @GetMapping("/{id}/download")
+    public ResponseEntity<byte[]> downloadAttachment(@PathVariable Long id) {
+        PolicyService.DownloadedPolicyFile file = policyService.downloadAttachment(id);
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(file.fileName(), StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, HttpHeaders.CONTENT_DISPOSITION)
+                .body(file.bytes());
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

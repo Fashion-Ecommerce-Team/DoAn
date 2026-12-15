@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import {
   getPolicies,
   getPolicyById,
+  downloadPolicyFile,
   deletePolicy,
   updatePolicyStatus,
   syncPolicyEmbedding,
@@ -36,7 +37,7 @@ import {
   RotateCcw,
   Layers,
   RefreshCw,
-  ExternalLink,
+  Download,
   ChevronLeft,
   ChevronRight,
   BookOpen,
@@ -77,6 +78,7 @@ export default function PoliciesPage() {
   // Actions states
   const [syncingId, setSyncingId] = useState<number | null>(null);
   const [deletingVectorId, setDeletingVectorId] = useState<number | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [clearingQdrant, setClearingQdrant] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
 
@@ -248,6 +250,18 @@ export default function PoliciesPage() {
       setIsChunksModalOpen(true);
     } catch {
       toast.error('Không thể lấy chi tiết các đoạn cắt');
+    }
+  };
+
+  const handleDownloadFile = async (policy: PolicyDocumentResponse) => {
+    setDownloadingId(policy.id);
+    try {
+      await downloadPolicyFile(policy.id, policy.fileName || `${policy.slug || 'policy'}.txt`);
+      toast.success(`Đang tải xuống "${policy.fileName || 'tài liệu'}"`);
+    } catch {
+      toast.error('Không thể tải file đính kèm. Vui lòng thử lại sau.');
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -593,18 +607,22 @@ export default function PoliciesPage() {
 
                         {/* Cloudinary File */}
                         <TableCell>
-                          {p.fileUrl ? (
-                            <a
-                              href={p.fileUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0099FF] hover:underline bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/80 max-w-[150px] truncate"
-                              title={p.fileName || 'Xem file gốc'}
+                          {p.fileUrl || p.fileName ? (
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadFile(p)}
+                              disabled={downloadingId === p.id}
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0099FF] hover:underline bg-slate-50 hover:bg-sky-50 px-2.5 py-1 rounded-lg border border-slate-200/80 max-w-[170px] truncate cursor-pointer disabled:opacity-60"
+                              title={`Tải xuống ${p.fileName || 'file đính kèm'}`}
                             >
                               <FileText className="w-3.5 h-3.5 flex-shrink-0" />
                               <span className="truncate">{p.fileName || 'File đính kèm'}</span>
-                              <ExternalLink className="w-3 h-3 flex-shrink-0 opacity-70" />
-                            </a>
+                              {downloadingId === p.id ? (
+                                <RefreshCw className="w-3 h-3 flex-shrink-0 animate-spin" />
+                              ) : (
+                                <Download className="w-3 h-3 flex-shrink-0 opacity-80" />
+                              )}
+                            </button>
                           ) : (
                             <span className="text-[11px] text-slate-400 italic">Văn bản gõ tay</span>
                           )}
