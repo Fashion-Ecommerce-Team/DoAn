@@ -958,7 +958,46 @@ public class OrderService {
             throw new IllegalStateException(
                     "Chỉ có thể yêu cầu hoàn hàng cho đơn hàng đã hoàn thành");
         }
+// Kiểm tra thời hạn yêu cầu hoàn hàng trong vòng 7 ngày
+List<Map<String, Object>> histories =
+        jdbcTemplate.queryForList("""
+            SELECT created_at
+            FROM order_status_history
+            WHERE order_id = ?
+              AND UPPER(new_status) IN ('DELIVERED', 'COMPLETED')
+              AND (
+                  old_status IS NULL
+                  OR UPPER(old_status) <> UPPER(new_status)
+              )
+            ORDER BY
+                CASE
+                    WHEN UPPER(new_status) = 'DELIVERED' THEN 0
+                    ELSE 1
+                END,
+                created_at DESC,
+                id DESC
+            LIMIT 1
+            """, orderId);
 
+if (histories.isEmpty()) {
+    throw new IllegalStateException(
+            "Không xác định được thời điểm nhận hàng");
+}
+
+LocalDateTime deliveredAt =
+        toLocalDateTime(histories.get(0).get("created_at"));
+
+LocalDateTime now = LocalDateTime.now();
+
+if (deliveredAt == null || now.isBefore(deliveredAt)) {
+    throw new IllegalStateException(
+            "Thời điểm nhận hàng không hợp lệ");
+}
+
+if (now.isAfter(deliveredAt.plusDays(7))) {
+    throw new IllegalStateException(
+            "Đã hết thời hạn yêu cầu hoàn hàng (7 ngày)");
+}
         String finalReason = (reason != null && !reason.trim().isEmpty())
                 ? reason.trim()
                 : "Khách hàng yêu cầu hoàn hàng";
