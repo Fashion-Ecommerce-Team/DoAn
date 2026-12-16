@@ -57,6 +57,57 @@ function getPaymentStatusLabel(status?: string | null) {
   }
 }
 
+const RETURN_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
+
+function canRequestReturn(
+  order: OrderDetail | null,
+  history: OrderStatusHistoryItem[]
+): boolean {
+  if (!order) return false;
+
+  const status = (order.status || '').toUpperCase();
+
+  if (status !== 'COMPLETED' && status !== 'DELIVERED') {
+    return false;
+  }
+
+  // Chỉ lấy lịch sử chuyển trạng thái thực sự.
+  const transitions = history.filter((h) => {
+    const newStatus = (h.newStatus || '').toUpperCase();
+    const oldStatus = 'oldStatus' in h
+      ? String(h.oldStatus ?? '').toUpperCase()
+      : '';
+
+    return newStatus !== oldStatus;
+  });
+  
+  // Ưu tiên DELIVERED, nếu không có thì dùng COMPLETED.
+  const deliveredHistory = transitions.filter(
+    (h) => h.newStatus?.toUpperCase() === 'DELIVERED'
+  );
+  const completedHistory = transitions.filter(
+    (h) => h.newStatus?.toUpperCase() === 'COMPLETED'
+  );
+  const receivedHistory = deliveredHistory.length > 0
+    ? deliveredHistory
+    : completedHistory;
+
+  if (receivedHistory.length === 0) return false;
+
+  const receivedTime = Math.max(
+    ...receivedHistory.map((h) =>
+      h.createdAt ? new Date(h.createdAt).getTime() : NaN
+    )
+  );
+
+  if (!Number.isFinite(receivedTime)) return false;
+
+  const now = Date.now();
+  const deadline = receivedTime + RETURN_PERIOD_MS;
+
+  return now >= receivedTime && now <= deadline;
+}
+
 export default function OrderDetailPage() {
   const params = useParams();
   const orderId = Number(params.orderId);
@@ -118,6 +169,13 @@ export default function OrderDetailPage() {
 
   const handleRequestReturn = async () => {
     if (!order) return;
+
+    // Kiểm tra lại thời hạn trước khi gửi yêu cầu.
+    if (!canRequestReturn(order, history)) {
+      toast.error('Đơn hàng không còn đủ điều kiện hoàn hàng');
+      return;
+    }
+
     const reason = returnReason.trim();
     if (!reason) {
       toast.error('Vui lòng nhập lý do hoàn hàng');
@@ -389,9 +447,8 @@ export default function OrderDetailPage() {
           </div>
         )}
 
-        {/* Yêu cầu hoàn hàng khi đơn đã COMPLETED */}
-        {(order.status?.toUpperCase() === 'COMPLETED' ||
-          order.status?.toUpperCase() === 'DELIVERED') && (
+        {/* Yêu cầu hoàn hàng trong vòng 7 ngày kể từ khi nhận hàng */}
+        {canRequestReturn(order, history) && (
           <div className="mt-6 border border-orange-200 bg-orange-50/60 p-4 space-y-3">
             <p className="text-xs font-bold uppercase tracking-wider text-orange-700 flex items-center gap-1.5">
               <RotateCcw size={14} /> Yêu cầu hoàn hàng
