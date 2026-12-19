@@ -7,8 +7,13 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
 };
 
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  VIETQR: 'Chuyển khoản VietQR',
   COD: 'Thanh toán khi nhận hàng (COD)',
-  QR: 'Chuyển khoản / Quét mã QR',
+};
+
+const LEGACY_PAYMENT_METHOD_LABELS: Record<string, string> = {
+  QR: 'Chuyển khoản QR',
+  BANK_TRANSFER: 'Chuyển khoản QR',
   VNPAY: 'Cổng VNPAY',
   MOMO: 'Ví MoMo',
 };
@@ -19,8 +24,7 @@ export const getPaymentStatusLabel = (status?: string) =>
 export const getPaymentMethodLabel = (method?: string) => {
   if (!method) return '---';
   const m = method.toUpperCase();
-  if (m === 'QR' || m === 'BANK_TRANSFER') return 'Chuyển khoản QR';
-  return PAYMENT_METHOD_LABELS[m] || method;
+  return PAYMENT_METHOD_LABELS[m] || LEGACY_PAYMENT_METHOD_LABELS[m] || method;
 };
 
 export const formatCurrency = (amount?: number) => {
