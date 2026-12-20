@@ -13,7 +13,6 @@ import {
   ArrowUpDown, 
   RefreshCw, 
   Search,
-  Camera,
   Filter,
   Check,
   ChevronDown,
@@ -72,7 +71,6 @@ function ProductsCatalogContent() {
 
   // Active Filter state
   const [keyword, setKeyword] = useState(initialKeyword);
-  const [nameInput, setNameInput] = useState(initialName);
   const [productName, setProductName] = useState(initialName);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategorySlug);
   const [selectedBrand, setSelectedBrand] = useState<string>(initialBrandSlug);
@@ -84,7 +82,6 @@ function ProductsCatalogContent() {
 
   // Mobile Filter Drawer & Collapsible Categories / Brands
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [multimodalSearchOpen, setMultimodalSearchOpen] = useState(false);
   const [categorySectionOpen, setCategorySectionOpen] = useState(true);
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [categorySearch, setCategorySearch] = useState('');
@@ -151,7 +148,6 @@ function ProductsCatalogContent() {
     setSelectedCategory(cat);
     setSelectedBrand(br);
     setKeyword(kw);
-    setNameInput(nm);
     setProductName(nm);
     setSelectedGender(g.toUpperCase());
     setCurrentPage(0);
@@ -160,7 +156,6 @@ function ProductsCatalogContent() {
   // Reset all filters
   const handleResetFilters = () => {
     setKeyword('');
-    setNameInput('');
     setProductName('');
     setSelectedCategory('');
     setSelectedBrand('');
@@ -242,7 +237,7 @@ function ProductsCatalogContent() {
   return (
     <div className="min-h-screen bg-white">
       {/* 1. Page Header & Streetwear Banner */}
-      <div className="border-b border-neutral-200 bg-neutral-50/70 py-8 sm:py-12">
+      <div className="relative z-20 border-b border-neutral-200 bg-neutral-50/70 py-8 sm:py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 text-xs font-sans font-medium tracking-wide text-neutral-500 mb-2">
             <Link href="/" className="hover:text-black transition-colors">Trang chủ</Link>
@@ -266,62 +261,13 @@ function ProductsCatalogContent() {
               </p>
             </div>
 
-            {/* Search by Name, Sort & Mobile filter trigger */}
+            {/* Inline Multimodal Search, Sort & Mobile filter trigger */}
             <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-              {/* Regular Product Name Search Bar (non-FashionCLIP) */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setProductName(nameInput.trim());
-                  setCurrentPage(0);
-                }}
-                className="flex items-stretch flex-1 sm:flex-none sm:w-80 lg:w-96"
-              >
-                <div className="relative flex-1">
-                  <Search
-                    size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none"
-                  />
-                  <input
-                    type="text"
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                    placeholder="Tìm theo tên sản phẩm..."
-                    aria-label="Tìm theo tên sản phẩm"
-                    className="w-full h-full pl-9 pr-8 py-2 text-xs font-medium bg-white text-neutral-900 placeholder:text-neutral-400 border border-r-0 border-neutral-300 rounded-l-xs focus:outline-none focus:border-black transition-colors"
-                  />
-                  {nameInput && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNameInput('');
-                        setProductName('');
-                        setCurrentPage(0);
-                      }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black cursor-pointer"
-                      aria-label="Xóa tìm kiếm tên sản phẩm"
-                    >
-                      <X size={13} />
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMultimodalSearchOpen(true)}
-                  title="Tìm kiếm bằng hình ảnh (AI)"
-                  aria-label="Mở tìm kiếm đa phương thức bằng hình ảnh"
-                  className="px-2.5 bg-white text-neutral-500 hover:text-black hover:bg-neutral-100 border-y border-l border-neutral-300 transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center"
-                >
-                  <Camera size={15} />
-                </button>
-                <button
-                  type="submit"
-                  className="px-3.5 py-2 bg-black text-white hover:bg-neutral-800 text-[11px] font-bold uppercase tracking-wider rounded-r-xs transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5"
-                >
-                  <Search size={13} />
-                  <span>Tìm kiếm</span>
-                </button>
-              </form>
+              <MultimodalSearchModal
+                variant="inline"
+                initialKeyword={keyword || productName}
+                className="flex-1 sm:flex-none sm:w-[420px] lg:w-[460px]"
+              />
 
               {/* Mobile Filter Button */}
               <button
@@ -662,7 +608,6 @@ function ProductsCatalogContent() {
                     Tên SP: {productName}
                     <button
                       onClick={() => {
-                        setNameInput('');
                         setProductName('');
                         setCurrentPage(0);
                       }}
@@ -1005,11 +950,6 @@ function ProductsCatalogContent() {
           </div>
         </div>
       )}
-
-      <MultimodalSearchModal
-        isOpen={multimodalSearchOpen}
-        onClose={() => setMultimodalSearchOpen(false)}
-      />
     </div>
   );
 }
