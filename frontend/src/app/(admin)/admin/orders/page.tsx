@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader } from '@admin/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@admin/components/ui/table';
 import { Button } from '@admin/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@admin/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@admin/components/ui/dialog';
+import { Textarea } from '@admin/components/ui/textarea';
 import { getOrders, updateOrderStatus, cancelOrder } from '@admin/services';
 import { OrderResponse } from '@admin/types';
 import { toast } from 'sonner';
@@ -24,6 +26,15 @@ export default function OrderPage() {
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
   const [status, setStatus] = useState('ALL');
+  const [confirmDialog, setConfirmDialog] = useState<{
+    mode: 'STATUS' | 'CANCEL';
+    orderId: number;
+    newStatus?: string;
+    title: string;
+    description: string;
+  } | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [submittingAction, setSubmittingAction] = useState(false);
 
   const loadOrders = useCallback(async (silent: boolean = false) => {
     if (!silent) setLoading(true);
@@ -45,7 +56,7 @@ export default function OrderPage() {
     loadOrders();
   }, [loadOrders]);
 
-  useAdminPolling(() => loadOrders(true), 15000);
+  useAdminPolling(() => loadOrders(true), 15000, !confirmDialog && !submittingAction);
 
   const getStatusLabel = (statusStr: string) => {
     switch (statusStr) {
@@ -62,8 +73,7 @@ export default function OrderPage() {
     }
   };
 
-  const handleUpdateStatus = async (id: number, newStatus: string, confirmMsg?: string) => {
-    if (confirmMsg && !confirm(confirmMsg)) return;
+  const executeStatusUpdate = async (id: number, newStatus: string) => {
     try {
       await updateOrderStatus(id, newStatus);
       toast.success(`Cập nhật trạng thái sang "${getStatusLabel(newStatus)}" thành công!`);
@@ -74,21 +84,49 @@ export default function OrderPage() {
     }
   };
 
-  const handleCancel = async (id: number) => {
-    const defaultCancelNote = 'Quản trị viên chuyển trạng thái Hủy đơn hàng';
-    const inputReason = prompt(
-      `Nhập ghi chú / lý do hủy đơn hàng #${id} (để trống sẽ tự động lưu mặc định):`,
-      defaultCancelNote
-    );
-    if (inputReason === null) return;
-    const finalReason = inputReason.trim() || defaultCancelNote;
+  const handleUpdateStatus = async (id: number, newStatus: string, confirmMsg?: string) => {
+    if (confirmMsg) {
+      setConfirmDialog({
+        mode: 'STATUS',
+        orderId: id,
+        newStatus,
+        title: `Xác nhận cập nhật đơn hàng #${id}`,
+        description: confirmMsg,
+      });
+      return;
+    }
+    await executeStatusUpdate(id, newStatus);
+  };
+
+  const handleCancel = (id: number) => {
+    setCancelReason('Quản trị viên chuyển trạng thái Hủy đơn hàng');
+    setConfirmDialog({
+      mode: 'CANCEL',
+      orderId: id,
+      title: `Hủy đơn hàng #${id}`,
+      description: 'Vui lòng nhập lý do hủy đơn hàng (tồn kho và lượt dùng mã giảm giá sẽ được tự động hoàn lại).',
+    });
+  };
+
+  const handleConfirmDialogSubmit = async () => {
+    if (!confirmDialog) return;
+    setSubmittingAction(true);
     try {
-      await cancelOrder(id, finalReason);
-      toast.success(`Đã hủy đơn hàng #${id} thành công!`);
-      loadOrders();
+      if (confirmDialog.mode === 'STATUS' && confirmDialog.newStatus) {
+        await executeStatusUpdate(confirmDialog.orderId, confirmDialog.newStatus);
+      } else if (confirmDialog.mode === 'CANCEL') {
+        const defaultCancelNote = 'Quản trị viên chuyển trạng thái Hủy đơn hàng';
+        const finalReason = cancelReason.trim() || defaultCancelNote;
+        await cancelOrder(confirmDialog.orderId, finalReason);
+        toast.success(`Đã hủy đơn hàng #${confirmDialog.orderId} thành công!`);
+        loadOrders();
+      }
+      setConfirmDialog(null);
     } catch (error: unknown) {
       const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err?.response?.data?.message || 'Lỗi khi hủy đơn hàng');
+      toast.error(err?.response?.data?.message || 'Thao tác thất bại');
+    } finally {
+      setSubmittingAction(false);
     }
   };
 
@@ -350,6 +388,53 @@ export default function OrderPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(confirmDialog)} onOpenChange={(open) => { if (!open && !submittingAction) setConfirmDialog(null); }}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900">
+              {confirmDialog?.title}
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-600 pt-1">
+              {confirmDialog?.description}
+            </DialogDescription>
+          </DialogHeader>
+
+          {confirmDialog?.mode === 'CANCEL' && (
+            <div className="space-y-2 py-2">
+              <label className="text-xs font-semibold text-slate-700">Lý do hủy đơn</label>
+              <Textarea
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                rows={3}
+                placeholder="Nhập lý do hủy đơn hàng..."
+                className="text-sm rounded-xl border-slate-200"
+              />
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmDialog(null)}
+              disabled={submittingAction}
+              className="rounded-xl text-xs font-semibold"
+            >
+              Đóng
+            </Button>
+            <Button
+              type="button"
+              variant={confirmDialog?.mode === 'CANCEL' ? 'destructive' : 'default'}
+              onClick={() => void handleConfirmDialogSubmit()}
+              disabled={submittingAction}
+              className="rounded-xl text-xs font-semibold"
+            >
+              {submittingAction ? 'Đang xử lý...' : 'Xác nhận'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

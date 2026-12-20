@@ -122,6 +122,18 @@ export default function AdminStatusBadge({
             dotColor: '#f43f5e',
             badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
           };
+        case 'CANCELLED':
+          return {
+            label: 'Đã hủy',
+            dotColor: '#f43f5e',
+            badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
+          };
+        case 'EXPIRED':
+          return {
+            label: 'Hết hạn',
+            dotColor: '#64748b',
+            badgeClass: 'bg-slate-100 text-slate-700 border-slate-200/80',
+          };
         case 'REFUNDED':
           return {
             label: 'Đã hoàn tiền',

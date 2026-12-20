@@ -2,6 +2,7 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
   PENDING: 'Chờ thanh toán',
   PAID: 'Đã thanh toán',
   FAILED: 'Thất bại',
+  CANCELLED: 'Đã hủy',
   EXPIRED: 'Hết hạn',
   REFUNDED: 'Đã hoàn tiền',
 };

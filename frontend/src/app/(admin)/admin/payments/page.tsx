@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader } from '@admin/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@admin/components/ui/table';
 import { Button } from '@admin/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@admin/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@admin/components/ui/dialog';
 import { getPayments, updatePaymentStatus } from '@admin/services';
 import { PaymentResponse } from '@admin/types';
 import { PaymentStatusBadge } from '@/features/admin';
@@ -33,6 +34,12 @@ export default function PaymentPage() {
   const [totalElements, setTotalElements] = useState(0);
   const [status, setStatus] = useState('ALL');
   const [method, setMethod] = useState('ALL');
+  const [confirmDialog, setConfirmDialog] = useState<{
+    paymentId: number;
+    newStatus: string;
+    description: string;
+  } | null>(null);
+  const [submittingAction, setSubmittingAction] = useState(false);
 
   const loadPayments = useCallback(async (silent: boolean = false) => {
     if (!silent) setLoading(true);
@@ -54,16 +61,34 @@ export default function PaymentPage() {
     loadPayments();
   }, [loadPayments]);
 
-  useAdminPolling(() => loadPayments(true), 15000);
+  useAdminPolling(() => loadPayments(true), 15000, !confirmDialog && !submittingAction);
 
-  const handleUpdateStatus = async (id: number, newStatus: string, confirmText?: string) => {
-    if (confirmText && !confirm(confirmText)) return;
+  const executeUpdateStatus = async (id: number, newStatus: string) => {
     try {
       await updatePaymentStatus(id, newStatus);
       toast.success(`Cập nhật trạng thái sang "${getPaymentStatusLabel(newStatus)}" thành công!`);
       loadPayments();
     } catch (error: unknown) {
       toast.error(getApiErrorMessage(error, 'Lỗi khi cập nhật trạng thái thanh toán'));
+    }
+  };
+
+  const handleUpdateStatus = async (id: number, newStatus: string, confirmText?: string) => {
+    if (confirmText) {
+      setConfirmDialog({ paymentId: id, newStatus, description: confirmText });
+      return;
+    }
+    await executeUpdateStatus(id, newStatus);
+  };
+
+  const handleConfirmSubmit = async () => {
+    if (!confirmDialog) return;
+    setSubmittingAction(true);
+    try {
+      await executeUpdateStatus(confirmDialog.paymentId, confirmDialog.newStatus);
+      setConfirmDialog(null);
+    } finally {
+      setSubmittingAction(false);
     }
   };
 
@@ -242,6 +267,39 @@ export default function PaymentPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(confirmDialog)} onOpenChange={(open) => { if (!open && !submittingAction) setConfirmDialog(null); }}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900">
+              Xác nhận cập nhật giao dịch #{confirmDialog?.paymentId}
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-600 pt-1">
+              {confirmDialog?.description}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmDialog(null)}
+              disabled={submittingAction}
+              className="rounded-xl text-xs font-semibold"
+            >
+              Đóng
+            </Button>
+            <Button
+              type="button"
+              variant={confirmDialog?.newStatus === 'FAILED' ? 'destructive' : 'default'}
+              onClick={() => void handleConfirmSubmit()}
+              disabled={submittingAction}
+              className="rounded-xl text-xs font-semibold"
+            >
+              {submittingAction ? 'Đang xử lý...' : 'Xác nhận'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
