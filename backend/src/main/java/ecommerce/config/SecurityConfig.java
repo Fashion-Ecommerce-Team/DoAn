@@ -83,7 +83,9 @@ public class SecurityConfig {
                         // Payment webhook callback (xác thực bằng X-Payment-Callback-Secret trong PaymentController)
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/v1/payments/callback"
+                                "/api/v1/payments/callback",
+                                 "/api/v1/payments/sepay/webhook"
+                                
                         ).permitAll()
 
                         // Internal RAG product sync endpoint (gọi từ ai-service)

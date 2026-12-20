@@ -1,6 +1,6 @@
-
 package ecommerce.payment.service;
 
+import ecommerce.payment.dto.SepayWebhookRequest;
 import ecommerce.payment.provider.PaymentProvider;
 
 import java.math.BigDecimal;
@@ -8,8 +8,13 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -27,6 +32,19 @@ public class PaymentService {
     private final JdbcTemplate jdbcTemplate;
     private final PaymentProvider paymentProvider;
     private final int qrExpiryMinutes;
+
+    @Value("${payment.vietqr.account-no:}")
+    private String vietQrAccountNo;
+
+    private static final Pattern PAYMENT_CODE_PATTERN =
+            Pattern.compile(
+                "(?i)(?<![A-Z0-9])PAY([1-9][0-9]{0,18})(?![A-Z0-9])"
+            );
+
+    private static final DateTimeFormatter SEPAY_DATE_FORMAT =
+            DateTimeFormatter
+                .ofPattern("uuuu-MM-dd HH:mm:ss")
+                .withResolverStyle(ResolverStyle.STRICT);
 
     public PaymentService(
             JdbcTemplate jdbcTemplate,
@@ -513,6 +531,154 @@ public class PaymentService {
     }
 
     // =====================================================
+    // XỬ LÝ WEBHOOK SEPAY
+    // =====================================================
+
+    @Transactional
+    public boolean handleSepayWebhook(
+            SepayWebhookRequest request) {
+
+        // 1. Kiểm tra giao dịch
+        if (request == null
+                || request.id() == null
+                || request.id() <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Giao dịch SePay không hợp lệ");
+        }
+
+        // 2. Chỉ xử lý giao dịch tiền vào
+        if (!"in".equalsIgnoreCase(
+                request.transferType())) {
+            return false;
+        }
+
+        // 3. Kiểm tra tài khoản nhận tiền
+        if (vietQrAccountNo == null
+                || vietQrAccountNo.isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Chưa cấu hình tài khoản nhận tiền");
+        }
+
+        if (request.accountNumber() == null
+                || !vietQrAccountNo.trim().equals(
+                        request.accountNumber().trim())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Tài khoản nhận tiền không hợp lệ");
+        }
+
+        // 4. Xác định Payment ID
+        Long paymentId = extractSepayPaymentId(
+                request.code(),
+                request.content());
+
+        // Bỏ qua giao dịch không liên quan đến website
+        if (paymentId == null) {
+            return false;
+        }
+
+        // 5. Kiểm tra số tiền giao dịch
+        if (request.transferAmount() == null
+                || request.transferAmount()
+                        .compareTo(BigDecimal.ZERO) <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Số tiền giao dịch không hợp lệ");
+        }
+
+        // 6. Khóa Order trước Payment
+        Map<String, Object> payment =
+                findPaymentWithOrderLockForCallback(
+                        paymentId);
+
+        // 7. Kiểm tra phương thức thanh toán
+        if (!"VIETQR".equalsIgnoreCase(
+                String.valueOf(
+                        payment.get("payment_method")))) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Payment không sử dụng VietQR");
+        }
+
+        // 8. Đối chiếu số tiền thực nhận
+        BigDecimal expectedAmount =
+                toBigDecimal(payment.get("amount"));
+
+        if (request.transferAmount()
+                .compareTo(expectedAmount) != 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Số tiền chuyển khoản không khớp");
+        }
+
+        // 9. Tạo mã giao dịch duy nhất từ SePay
+        String transactionId =
+                "SEPAY-" + request.id();
+
+        // 10. Xử lý Webhook gửi lại
+        if ("PAID".equalsIgnoreCase(
+                String.valueOf(
+                        payment.get("payment_status")))
+                && transactionId.equals(
+                        payment.get("transaction_id"))) {
+
+            return true;
+        }
+
+        // 11. Kiểm tra thời điểm chuyển khoản
+        LocalDateTime transactionTime;
+
+        try {
+            transactionTime = LocalDateTime.parse(
+                    request.transactionDate(),
+                    SEPAY_DATE_FORMAT);
+
+        } catch (DateTimeParseException
+                | NullPointerException e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Thời điểm giao dịch không hợp lệ");
+        }
+
+        LocalDateTime createdAt =
+                toLocalDateTime(
+                        payment.get("created_at"));
+
+        LocalDateTime expiredAt =
+                toLocalDateTime(
+                        payment.get("expired_at"));
+
+// Cho phép sai lệch thời gian tối đa 60 giây
+// giữa ngân hàng và hệ thống khi tạo Payment.
+if (createdAt == null
+        || expiredAt == null
+        || transactionTime.isBefore(
+                createdAt.minusSeconds(60))
+        || transactionTime.isAfter(expiredAt)) {
+
+    throw new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "Giao dịch nằm ngoài thời hạn thanh toán");
+}
+        // 12. Tái sử dụng nghiệp vụ Callback hiện tại
+        handlePaymentCallback(
+                paymentId,
+                transactionId,
+                "PAID");
+
+        return true;
+    }
+
+    // =====================================================
     // API 6: LẤY PAYMENT THEO ORDER ID
     // =====================================================
 
@@ -559,6 +725,52 @@ public class PaymentService {
     // =====================================================
     // PRIVATE METHODS
     // =====================================================
+
+    private Long extractSepayPaymentId(
+            String code,
+            String content) {
+
+        Long paymentId = null;
+
+        String[] sources = {
+                code == null ? "" : code,
+                content == null ? "" : content
+        };
+
+        for (String source : sources) {
+
+            Matcher matcher =
+                    PAYMENT_CODE_PATTERN.matcher(source);
+
+            while (matcher.find()) {
+
+                Long foundId;
+
+                try {
+                    foundId = Long.valueOf(
+                            matcher.group(1));
+
+                } catch (NumberFormatException e) {
+
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Mã thanh toán không hợp lệ");
+                }
+
+                if (paymentId != null
+                        && !paymentId.equals(foundId)) {
+
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Nội dung chứa nhiều mã thanh toán");
+                }
+
+                paymentId = foundId;
+            }
+        }
+
+        return paymentId;
+    }
 
     private Map<String, Object> findOrderForUpdate(
             Long userId,
@@ -644,6 +856,9 @@ public class PaymentService {
                     p.payment_method,
                     p.payment_status,
                     p.transaction_id,
+                    p.amount,
+                    p.created_at,
+                    p.expired_at,
                     o.status AS order_status
                 FROM payments p
                 INNER JOIN orders o

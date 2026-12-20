@@ -1,10 +1,10 @@
-
 package ecommerce.payment.controller;
 
 import ecommerce.common.response.ApiResponse;
 import ecommerce.payment.dto.CreatePaymentRequest;
 import ecommerce.payment.dto.CreateQrRequest;
 import ecommerce.payment.dto.PaymentCallbackRequest;
+import ecommerce.payment.dto.SepayWebhookRequest;
 import ecommerce.payment.service.PaymentService;
 import ecommerce.security.CustomUserDetails;
 
@@ -35,6 +35,9 @@ public class PaymentController {
 
     @Value("${payment.callback.secret:}")
     private String callbackSecret;
+
+    @Value("${payment.sepay.webhook-api-key:}")
+    private String sepayWebhookApiKey;
 
     public PaymentController(PaymentService paymentService) {
         this.paymentService = paymentService;
@@ -197,5 +200,53 @@ public class PaymentController {
                 ApiResponse.success(
                         "Lấy Payment theo Order thành công",
                         result));
+    }
+
+    // =====================================================
+    // API 7: SEPAY WEBHOOK
+    // =====================================================
+
+    @PostMapping("/sepay/webhook")
+    public ResponseEntity<Map<String, Object>> sepayWebhook(
+            @RequestHeader(
+                value = "Authorization",
+                required = false
+            ) String authorization,
+            @RequestBody SepayWebhookRequest request) {
+
+        // 1. Kiểm tra cấu hình API Key
+        if (sepayWebhookApiKey == null
+                || sepayWebhookApiKey.isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Chưa cấu hình SePay Webhook API Key");
+        }
+
+        // 2. Xác thực Webhook
+        String expectedAuthorization =
+                "Apikey " + sepayWebhookApiKey;
+
+        if (authorization == null
+                || !MessageDigest.isEqual(
+                        expectedAuthorization.getBytes(
+                                StandardCharsets.UTF_8),
+                        authorization.getBytes(
+                                StandardCharsets.UTF_8))) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "SePay API Key không hợp lệ");
+        }
+
+        // 3. Xử lý giao dịch
+        boolean processed =
+                paymentService.handleSepayWebhook(request);
+
+        // 4. Phản hồi kết quả cho SePay
+        return ResponseEntity.ok(
+                Map.of(
+                        "success", true,
+                        "processed", processed));
     }
 }
