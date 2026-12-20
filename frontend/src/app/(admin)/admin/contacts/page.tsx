@@ -46,6 +46,7 @@ import {
   AdminDeleteButton,
 } from '@/features/admin/components/common/AdminTableActions';
 import { toast } from 'sonner';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 import {
   Mail,
   Inbox,
@@ -134,8 +135,8 @@ export default function AdminContactsPage() {
     }
   }, []);
 
-  const loadContacts = useCallback(async () => {
-    setLoading(true);
+  const loadContacts = useCallback(async (silent: boolean = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await getAdminContacts(
         page,
@@ -147,11 +148,13 @@ export default function AdminContactsPage() {
       setTotalPages(data.totalPages || 0);
       setTotalElements(data.totalElements || 0);
     } catch (error) {
-      toast.error(
-        getApiErrorMessage(error, 'Lỗi khi tải danh sách tin nhắn liên hệ')
-      );
+      if (!silent) {
+        toast.error(
+          getApiErrorMessage(error, 'Lỗi khi tải danh sách tin nhắn liên hệ')
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, statusFilter, search]);
 
@@ -162,6 +165,11 @@ export default function AdminContactsPage() {
   useEffect(() => {
     loadStats();
   }, [loadStats]);
+
+  useAdminPolling(() => {
+    void loadContacts(true);
+    void loadStats();
+  }, 20000, !isDialogOpen);
 
   const handleRefresh = () => {
     loadContacts();

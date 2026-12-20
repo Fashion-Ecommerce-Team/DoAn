@@ -14,6 +14,7 @@ import UserSearchPicker from '@/features/admin/components/notifications/UserSear
 import { UserResponse } from '@admin/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@admin/components/ui/card';
 import { Button } from '@admin/components/ui/button';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 type TargetMode = 'BROADCAST' | 'SINGLE';
 
@@ -33,23 +34,27 @@ export default function AdminNotificationsPage() {
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
 
-  const loadRecent = useCallback(async () => {
-    setLoading(true);
+  const loadRecent = useCallback(async (silent: boolean = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await notificationApi.adminGetAllNotifications(page, PAGE_SIZE);
       setRecentList(data.content || []);
       setTotalPages(data.totalPages || 0);
       setTotalElements(data.totalElements || 0);
     } catch {
-      toast.error('Không thể tải lịch sử thông báo');
+      if (!silent) {
+        toast.error('Không thể tải lịch sử thông báo');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page]);
 
   useEffect(() => {
     loadRecent();
   }, [loadRecent]);
+
+  useAdminPolling(() => loadRecent(true), 20000);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -299,7 +304,7 @@ export default function AdminNotificationsPage() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={loadRecent}
+            onClick={() => void loadRecent()}
             className="gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0077cc] hover:border-sky-200 hover:bg-sky-50/60"
           >
             <RefreshCw size={14} /> Làm mới

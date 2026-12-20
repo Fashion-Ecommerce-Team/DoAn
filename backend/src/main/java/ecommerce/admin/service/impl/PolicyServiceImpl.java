@@ -50,7 +50,8 @@ public class PolicyServiceImpl implements PolicyService {
     @Override
     public PageResponse<PolicyDocumentResponse> getList(String search, String category, String status, int page,
             int size) {
-        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("id").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(
+                page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
         Specification<PolicyDocument> spec = (root, query, cb) -> {
             var predicates = cb.conjunction();
             if (search != null && !search.isBlank()) {

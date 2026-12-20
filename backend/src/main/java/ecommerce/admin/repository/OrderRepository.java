@@ -19,6 +19,8 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 
     List<Order> findTop10ByOrderByCreatedAtDesc();
 
+    List<Order> findTop10ByOrderByUpdatedAtDescIdDesc();
+
     @Query("SELECT o FROM Order o WHERE o.status = 'COMPLETED' AND o.createdAt >= :since")
     List<Order> findCompletedOrdersSince(@Param("since") LocalDateTime since);
 

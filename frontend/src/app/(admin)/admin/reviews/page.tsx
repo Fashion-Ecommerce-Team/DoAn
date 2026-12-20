@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { 
   Star, 
@@ -24,6 +24,7 @@ import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
 import { AdminToggleButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 export default function AdminReviewsPage() {
   const [reviews, setReviews] = useState<ReviewResponse[]>([]);
@@ -49,8 +50,8 @@ export default function AdminReviewsPage() {
     loadProductOptions();
   }, []);
 
-  const loadReviews = async () => {
-    setLoading(true);
+  const loadReviews = useCallback(async (silent: boolean = false) => {
+    if (!silent) setLoading(true);
     try {
       const prodId = selectedProductId !== 'ALL' ? Number(selectedProductId) : undefined;
       const data = await getReviews(page, 10, search || undefined, status, prodId);
@@ -58,15 +59,19 @@ export default function AdminReviewsPage() {
       setTotalPages(data.totalPages || 0);
       setTotalElements(data.totalElements || 0);
     } catch {
-      toast.error('Lỗi khi tải danh sách đánh giá');
+      if (!silent) {
+        toast.error('Lỗi khi tải danh sách đánh giá');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [page, search, status, selectedProductId]);
 
   useEffect(() => {
     loadReviews();
-  }, [search, status, selectedProductId, page]);
+  }, [loadReviews]);
+
+  useAdminPolling(() => loadReviews(true), 20000);
 
   const handleUpdateStatus = async (id: number, newStatus: string) => {
     try {

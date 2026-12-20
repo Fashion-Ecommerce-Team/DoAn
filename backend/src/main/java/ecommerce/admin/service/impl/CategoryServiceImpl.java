@@ -29,7 +29,8 @@ public class CategoryServiceImpl implements CategoryService {
 
         @Override
     public PageResponse<CategoryResponse> getList(String search, String status, int page, int size) {
-        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(
+                page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
         Specification<Category> spec = Specification.where(null);
         if (search != null && !search.isEmpty()) {
             spec = spec.and((root, query, cb) -> cb.like(cb.lower(root.get("name")), "%" + search.toLowerCase() + "%"));

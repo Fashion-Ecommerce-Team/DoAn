@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@admin/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@admin/components/ui/select';
 import { toast } from 'sonner';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 import {
   getPolicies,
@@ -129,8 +130,8 @@ export default function PoliciesPage() {
     }
   };
 
-  const loadPolicies = useCallback(async () => {
-    setLoading(true);
+  const loadPolicies = useCallback(async (silent: boolean = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await getPolicies(
         page,
@@ -143,11 +144,13 @@ export default function PoliciesPage() {
       setTotalPages(data.totalPages);
       setTotalElements(data.totalElements);
     } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } }; message?: string };
-      const msg = error.response?.data?.message || error.message || 'Lỗi khi tải danh sách chính sách';
-      toast.error(`Lỗi: ${msg}`, { id: 'load-policies-error' });
+      if (!silent) {
+        const error = err as { response?: { data?: { message?: string } }; message?: string };
+        const msg = error.response?.data?.message || error.message || 'Lỗi khi tải danh sách chính sách';
+        toast.error(`Lỗi: ${msg}`, { id: 'load-policies-error' });
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, search, category, status]);
 
@@ -156,6 +159,12 @@ export default function PoliciesPage() {
     loadQdrantInfo();
     loadRagProductsInfo();
   }, [loadPolicies, loadQdrantInfo, loadRagProductsInfo]);
+
+  useAdminPolling(() => {
+    void loadPolicies(true);
+    void loadQdrantInfo();
+    void loadRagProductsInfo();
+  }, 15000, !isFormOpen && !isChunksModalOpen);
 
   const handleDelete = async (id: number, title: string) => {
     if (confirm(`Bạn có chắc muốn xóa chính sách "${title}"? Tất cả vector trên Qdrant cũng sẽ bị xóa vĩnh viễn.`)) {

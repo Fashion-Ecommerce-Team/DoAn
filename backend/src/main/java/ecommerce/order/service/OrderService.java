@@ -605,7 +605,7 @@ public class OrderService {
                 created_at AS createdAt
             FROM orders
             WHERE user_id = ?
-            ORDER BY created_at DESC, id DESC
+            ORDER BY COALESCE(updated_at, created_at) DESC, id DESC
             """, userId);
     }
 

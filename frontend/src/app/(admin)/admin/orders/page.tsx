@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@admin/components/ui/card';
@@ -14,6 +14,7 @@ import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import { AdminViewButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 export default function OrderPage() {
   const [orders, setOrders] = useState<OrderResponse[]>([]);
@@ -24,23 +25,27 @@ export default function OrderPage() {
   const [totalElements, setTotalElements] = useState(0);
   const [status, setStatus] = useState('ALL');
 
-  const loadOrders = async () => {
-    setLoading(true);
+  const loadOrders = useCallback(async (silent: boolean = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await getOrders(page, 10, search.trim() || undefined, status);
       setOrders(data.content);
       setTotalPages(data.totalPages);
       setTotalElements(data.totalElements);
     } catch {
-      toast.error('Lỗi khi tải danh sách đơn hàng');
+      if (!silent) {
+        toast.error('Lỗi khi tải danh sách đơn hàng');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [page, search, status]);
 
   useEffect(() => {
     loadOrders();
-  }, [search, status, page]);
+  }, [loadOrders]);
+
+  useAdminPolling(() => loadOrders(true), 15000);
 
   const getStatusLabel = (statusStr: string) => {
     switch (statusStr) {

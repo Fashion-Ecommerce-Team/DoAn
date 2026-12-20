@@ -58,7 +58,8 @@ public class ProductServiceImpl implements ProductService {
             productPage = productRepository.findProductsByFilterOrderByRatingAsc(
                     keyword, categoryId, gender, status, minPrice, maxPrice, unsortedPageable);
         } else {
-            Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
+            Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(
+                page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
             productPage = productRepository.findProductsByFilter(
                     keyword, categoryId, gender, status, minPrice, maxPrice, pageable);
         }

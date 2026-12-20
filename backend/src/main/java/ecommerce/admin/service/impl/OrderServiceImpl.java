@@ -72,7 +72,8 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public PageResponse<OrderResponse> getList(String search, String status, Long userId, int page, int size) {
-        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(
+                page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
         Specification<Order> spec = Specification.where(null);
         if (search != null && !search.trim().isEmpty()) {
             String keyword = "%" + search.trim().toLowerCase() + "%";

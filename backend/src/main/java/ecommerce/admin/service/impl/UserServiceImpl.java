@@ -45,7 +45,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public PageResponse<UserResponse> getList(String search, String status, Long roleId, int page, int size) {
-        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(
+                page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
         Specification<User> spec = Specification.where(null);
         if (search != null && !search.trim().isEmpty()) {
             String keyword = "%" + search.trim().toLowerCase() + "%";

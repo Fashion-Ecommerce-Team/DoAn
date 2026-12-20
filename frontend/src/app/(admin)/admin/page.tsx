@@ -78,6 +78,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { toast } from 'sonner';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 const PIE_COLORS = [
   '#0099FF', // Azure Brand
@@ -171,6 +172,21 @@ export default function AdminDashboard() {
 
     fetchDashboardData();
   }, []);
+
+  useAdminPolling(async () => {
+    try {
+      const [statsData, ordersData, chart] = await Promise.all([
+        getDashboardStats(),
+        getRecentOrders(),
+        getRevenueChart(period),
+      ]);
+      setStats(statsData);
+      setRecentOrders(ordersData);
+      setChartData(chart);
+    } catch {
+      // Bỏ qua lỗi khi polling nền
+    }
+  }, 30000);
 
   const loadChartData = async (p: string) => {
     try {

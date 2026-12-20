@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@admin/components/ui/card';
@@ -35,6 +35,7 @@ import {
   getApiErrorMessage,
 } from '@/features/admin/utils/adminPayment.util';
 import { toast } from 'sonner';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 export default function PaymentDetailPage() {
   const params = useParams();
@@ -48,23 +49,30 @@ export default function PaymentDetailPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pendingStatus, setPendingStatus] = useState('');
 
-  const loadData = async () => {
+  const loadData = useCallback(async (silent: boolean = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await getPaymentById(paymentId);
       setPayment(data);
     } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, 'Lỗi khi tải thông tin chi tiết thanh toán'));
-      setPayment(null);
+      if (!silent) {
+        toast.error(getApiErrorMessage(error, 'Lỗi khi tải thông tin chi tiết thanh toán'));
+        setPayment(null);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [paymentId]);
 
   useEffect(() => {
     if (paymentId) loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentId]);
+  }, [paymentId, loadData]);
+
+  useAdminPolling(
+    () => loadData(true),
+    10000,
+    Boolean(paymentId) && !isModalOpen && !actionLoading
+  );
 
   const openStatusModal = (newStatus: string) => {
     if (!payment || newStatus === payment.paymentStatus) return;

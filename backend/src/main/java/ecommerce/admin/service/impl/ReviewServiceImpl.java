@@ -40,7 +40,8 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     public PageResponse<ReviewResponse> getList(String search, String status, Long productId, int page, int size) {
-        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = ecommerce.common.util.PageUtil.pageRequest(
+                page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
         Specification<Review> spec = Specification.where(null);
 
         if (search != null && !search.trim().isEmpty()) {

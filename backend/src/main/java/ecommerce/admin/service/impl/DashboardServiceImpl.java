@@ -34,7 +34,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public Object getRecentOrders() {
-        return orderRepository.findTop10ByOrderByCreatedAtDesc();
+        return orderRepository.findTop10ByOrderByUpdatedAtDescIdDesc();
     }
 
     @Override

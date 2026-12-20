@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@admin/components/ui/card';
@@ -34,6 +34,7 @@ import { getOrderById, updateOrderStatus, cancelOrder } from '@admin/services';
 import { OrderResponse } from '@admin/types';
 import { toast } from 'sonner';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 export default function OrderDetailPage() {
   const params = useParams();
@@ -48,21 +49,25 @@ export default function OrderDetailPage() {
   const [pendingStatus, setPendingStatus] = useState<string>('');
   const [adminNote, setAdminNote] = useState<string>('');
 
-  const loadData = async () => {
+  const loadData = useCallback(async (silent: boolean = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await getOrderById(orderId);
       setOrder(data);
     } catch {
-      toast.error('Lỗi khi tải thông tin chi tiết đơn hàng');
+      if (!silent) {
+        toast.error('Lỗi khi tải thông tin chi tiết đơn hàng');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [orderId]);
 
   useEffect(() => {
     if (orderId) loadData();
-  }, [orderId]);
+  }, [orderId, loadData]);
+
+  useAdminPolling(() => loadData(true), 15000, Boolean(orderId) && !isModalOpen && !actionLoading);
 
   // Mở modal xác nhận cập nhật trạng thái
   const openStatusModal = (newStatus: string) => {

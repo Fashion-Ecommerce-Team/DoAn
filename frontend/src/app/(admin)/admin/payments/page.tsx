@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@admin/components/ui/card';
@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import { AdminViewButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
+import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 export default function PaymentPage() {
   const [payments, setPayments] = useState<PaymentResponse[]>([]);
@@ -33,24 +34,27 @@ export default function PaymentPage() {
   const [status, setStatus] = useState('ALL');
   const [method, setMethod] = useState('ALL');
 
-  const loadPayments = async () => {
-    setLoading(true);
+  const loadPayments = useCallback(async (silent: boolean = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await getPayments(page, 10, search.trim() || undefined, status, method);
       setPayments(data.content);
       setTotalPages(data.totalPages);
       setTotalElements(data.totalElements);
     } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, 'Lỗi khi tải danh sách thanh toán'));
+      if (!silent) {
+        toast.error(getApiErrorMessage(error, 'Lỗi khi tải danh sách thanh toán'));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [page, search, status, method]);
 
   useEffect(() => {
     loadPayments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, method, page, search]);
+  }, [loadPayments]);
+
+  useAdminPolling(() => loadPayments(true), 15000);
 
   const handleUpdateStatus = async (id: number, newStatus: string, confirmText?: string) => {
     if (confirmText && !confirm(confirmText)) return;
