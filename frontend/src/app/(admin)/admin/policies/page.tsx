@@ -26,6 +26,7 @@ import { PolicyDocumentResponse, PolicyQdrantOperationResponse, RagProductsInfo 
 
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminEditButton, AdminDeleteButton, AdminToggleButton } from '@/features/admin/components/common/AdminTableActions';
 import PolicyStatusBadge from '@/features/admin/components/policy/PolicyStatusBadge';
 import PolicyChunksModal from '@/features/admin/components/policy/PolicyChunksModal';
@@ -82,6 +83,15 @@ export default function PoliciesPage() {
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [clearingQdrant, setClearingQdrant] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    confirmText: string;
+    variant: 'danger' | 'warning' | 'default';
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   // Qdrant Info
   const [qdrantInfo, setQdrantInfo] = useState<PolicyQdrantOperationResponse | null>(null);
@@ -166,17 +176,24 @@ export default function PoliciesPage() {
     void loadRagProductsInfo();
   }, 15000, !isFormOpen && !isChunksModalOpen);
 
-  const handleDelete = async (id: number, title: string) => {
-    if (confirm(`Bạn có chắc muốn xóa chính sách "${title}"? Tất cả vector trên Qdrant cũng sẽ bị xóa vĩnh viễn.`)) {
-      try {
-        await deletePolicy(id);
-        toast.success('Xóa tài liệu chính sách thành công');
-        loadPolicies();
-        loadQdrantInfo();
-      } catch {
-        toast.error('Lỗi khi xóa tài liệu chính sách');
-      }
-    }
+  const handleDelete = (id: number, title: string) => {
+    setConfirmDialog({
+      open: true,
+      title: 'Xóa tài liệu chính sách',
+      description: `Bạn có chắc muốn xóa chính sách "${title}"? Tất cả vector trên Qdrant cũng sẽ bị xóa vĩnh viễn.`,
+      confirmText: 'Xóa chính sách',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          await deletePolicy(id);
+          toast.success('Xóa tài liệu chính sách thành công');
+          loadPolicies();
+          loadQdrantInfo();
+        } catch {
+          toast.error('Lỗi khi xóa tài liệu chính sách');
+        }
+      },
+    });
   };
 
   const handleToggleStatus = async (policy: PolicyDocumentResponse) => {
@@ -204,52 +221,75 @@ export default function PoliciesPage() {
     }
   };
 
-  const handleDeleteVector = async (id: number, title: string) => {
-    if (confirm(`Bạn có chắc muốn XÓA VECTOR của chính sách "${title}" khỏi Qdrant?\n\nTài liệu vẫn được giữ nguyên trong CSDL nhưng chuyển trạng thái thành "Chờ đồng bộ".`)) {
-      setDeletingVectorId(id);
-      try {
-        await deletePolicyEmbedding(id);
-        toast.success('Đã xóa vector khỏi Qdrant thành công!');
-        loadPolicies();
-        loadQdrantInfo();
-      } catch {
-        toast.error('Lỗi khi xóa vector khỏi Qdrant');
-      } finally {
-        setDeletingVectorId(null);
-      }
-    }
+  const handleDeleteVector = (id: number, title: string) => {
+    setConfirmDialog({
+      open: true,
+      title: 'Xóa vector khỏi Qdrant',
+      description: `Bạn có chắc muốn xóa vector của chính sách "${title}" khỏi Qdrant?\n\nTài liệu vẫn được giữ nguyên trong CSDL nhưng sẽ chuyển sang trạng thái "Chờ đồng bộ".`,
+      confirmText: 'Xóa vector',
+      variant: 'danger',
+      onConfirm: async () => {
+        setDeletingVectorId(id);
+        try {
+          await deletePolicyEmbedding(id);
+          toast.success('Đã xóa vector khỏi Qdrant thành công!');
+          loadPolicies();
+          loadQdrantInfo();
+        } catch {
+          toast.error('Lỗi khi xóa vector khỏi Qdrant');
+        } finally {
+          setDeletingVectorId(null);
+        }
+      },
+    });
   };
 
-  const handleClearQdrant = async () => {
-    if (confirm('CẢNH BÁO NGUY HIỂM: Bạn có chắc muốn LÀM SẠCH toàn bộ vector trong collection policy_knowledge_base trên Qdrant?\n\nThao tác này sẽ xóa sạch points trên Qdrant, tái tạo lại collection với chuẩn BKAI 768 chiều và đưa tất cả tài liệu về trạng thái chờ nạp.')) {
-      setClearingQdrant(true);
-      try {
-        const res = await clearPolicyQdrant();
-        toast.success(res?.message || 'Đã làm sạch Qdrant Policy collection thành công!');
-        loadPolicies();
-        loadQdrantInfo();
-      } catch {
-        toast.error('Lỗi khi làm sạch collection Qdrant');
-      } finally {
-        setClearingQdrant(false);
-      }
-    }
+  const handleClearQdrant = () => {
+    setConfirmDialog({
+      open: true,
+      title: 'Làm sạch collection Qdrant',
+      description:
+        'Cảnh báo: Thao tác này sẽ xóa toàn bộ vector trong collection policy_knowledge_base trên Qdrant, tái tạo lại collection với chuẩn BKAI 768 chiều và đưa tất cả tài liệu về trạng thái chờ nạp.',
+      confirmText: 'Làm sạch Qdrant',
+      variant: 'danger',
+      onConfirm: async () => {
+        setClearingQdrant(true);
+        try {
+          const res = await clearPolicyQdrant();
+          toast.success(res?.message || 'Đã làm sạch Qdrant Policy collection thành công!');
+          loadPolicies();
+          loadQdrantInfo();
+        } catch {
+          toast.error('Lỗi khi làm sạch collection Qdrant');
+        } finally {
+          setClearingQdrant(false);
+        }
+      },
+    });
   };
 
-  const handleSyncAll = async () => {
-    if (confirm('Bạn muốn bắt đầu đồng bộ vector BKAI (768 chiều) cho toàn bộ tài liệu chính sách đang hoạt động lên Qdrant?')) {
-      setSyncingAll(true);
-      try {
-        const res = await syncAllPolicies();
-        toast.success(`Đã đồng bộ xong ${res?.successCount}/${res?.totalActive} tài liệu lên Qdrant!`);
-        loadPolicies();
-        loadQdrantInfo();
-      } catch {
-        toast.error('Lỗi khi đồng bộ hàng loạt lên Qdrant');
-      } finally {
-        setSyncingAll(false);
-      }
-    }
+  const handleSyncAll = () => {
+    setConfirmDialog({
+      open: true,
+      title: 'Đồng bộ hàng loạt lên Qdrant',
+      description:
+        'Bạn muốn bắt đầu đồng bộ vector BKAI (768 chiều) cho toàn bộ tài liệu chính sách đang hoạt động lên Qdrant?',
+      confirmText: 'Bắt đầu đồng bộ',
+      variant: 'default',
+      onConfirm: async () => {
+        setSyncingAll(true);
+        try {
+          const res = await syncAllPolicies();
+          toast.success(`Đã đồng bộ xong ${res?.successCount}/${res?.totalActive} tài liệu lên Qdrant!`);
+          loadPolicies();
+          loadQdrantInfo();
+        } catch {
+          toast.error('Lỗi khi đồng bộ hàng loạt lên Qdrant');
+        } finally {
+          setSyncingAll(false);
+        }
+      },
+    });
   };
 
   const handleViewChunks = async (id: number) => {
@@ -761,6 +801,29 @@ export default function PoliciesPage() {
         onOpenChange={setIsChunksModalOpen}
         policy={selectedPolicyDetail}
       />
+
+      {confirmDialog && (
+        <AdminConfirmDialog
+          open={confirmDialog.open}
+          onOpenChange={(open) => {
+            if (!open && !confirmLoading) setConfirmDialog(null);
+          }}
+          title={confirmDialog.title}
+          description={confirmDialog.description}
+          confirmText={confirmDialog.confirmText}
+          variant={confirmDialog.variant}
+          loading={confirmLoading}
+          onConfirm={async () => {
+            setConfirmLoading(true);
+            try {
+              await confirmDialog.onConfirm();
+            } finally {
+              setConfirmLoading(false);
+              setConfirmDialog(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

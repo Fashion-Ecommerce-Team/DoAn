@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminToggleButton, AdminEditButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
 import { ChevronLeft, ChevronRight, ImageIcon, UploadCloud, Plus, RotateCcw } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@admin/components/ui/dialog';
@@ -24,6 +25,8 @@ export default function BrandPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
   
   // Pagination
   const [page, setPage] = useState(0);
@@ -56,15 +59,22 @@ export default function BrandPage() {
     loadBrands();
   }, [search, status, page]);
 
-  const handleDelete = async (id: number) => {
-    if (confirm('Bạn có chắc chắn muốn xóa thương hiệu này?')) {
-      try {
-        await deleteBrand(id);
-        toast.success('Xóa thương hiệu thành công');
-        loadBrands();
-      } catch {
-        toast.error('Lỗi khi xóa thương hiệu');
-      }
+  const handleDelete = (id: number) => {
+    setDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (deleteId === null) return;
+    setDeleting(true);
+    try {
+      await deleteBrand(deleteId);
+      toast.success('Xóa thương hiệu thành công');
+      loadBrands();
+    } catch {
+      toast.error('Lỗi khi xóa thương hiệu');
+    } finally {
+      setDeleting(false);
+      setDeleteId(null);
     }
   };
 
@@ -335,6 +345,19 @@ export default function BrandPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AdminConfirmDialog
+        open={deleteId !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteId(null);
+        }}
+        title="Xóa thương hiệu"
+        description="Bạn có chắc chắn muốn xóa thương hiệu này? Hành động này không thể hoàn tác."
+        confirmText="Xóa thương hiệu"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

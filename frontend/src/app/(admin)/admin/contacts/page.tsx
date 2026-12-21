@@ -41,6 +41,7 @@ import {
 } from '@admin/types';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import {
   AdminViewButton,
   AdminDeleteButton,
@@ -125,6 +126,7 @@ export default function AdminContactsPage() {
   const [replying, setReplying] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ContactMessageResponse | null>(null);
 
   const loadStats = useCallback(async () => {
     try {
@@ -239,19 +241,17 @@ export default function AdminContactsPage() {
     }
   };
 
-  const handleDelete = async (item: ContactMessageResponse) => {
-    if (
-      !confirm(
-        `Bạn có chắc chắn muốn xóa tin nhắn liên hệ #${item.id} từ "${item.fullName}"?`
-      )
-    ) {
-      return;
-    }
-    setDeletingId(item.id);
+  const handleDelete = (item: ContactMessageResponse) => {
+    setDeleteTarget(item);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeletingId(deleteTarget.id);
     try {
-      await deleteAdminContact(item.id);
-      toast.success(`Đã xóa tin nhắn #${item.id}`);
-      if (selectedContact?.id === item.id) {
+      await deleteAdminContact(deleteTarget.id);
+      toast.success(`Đã xóa tin nhắn #${deleteTarget.id}`);
+      if (selectedContact?.id === deleteTarget.id) {
         setIsDialogOpen(false);
         setSelectedContact(null);
       }
@@ -261,6 +261,7 @@ export default function AdminContactsPage() {
       toast.error(getApiErrorMessage(error, 'Lỗi khi xóa tin nhắn liên hệ'));
     } finally {
       setDeletingId(null);
+      setDeleteTarget(null);
     }
   };
 
@@ -756,6 +757,19 @@ export default function AdminContactsPage() {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <AdminConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && deletingId === null) setDeleteTarget(null);
+        }}
+        title="Xóa tin nhắn liên hệ"
+        description={`Bạn có chắc chắn muốn xóa tin nhắn liên hệ #${deleteTarget?.id ?? ''} từ "${deleteTarget?.fullName ?? ''}"?`}
+        confirmText="Xóa tin nhắn"
+        variant="danger"
+        loading={deletingId !== null}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

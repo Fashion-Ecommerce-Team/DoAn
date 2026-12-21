@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminToggleButton, AdminEditButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@admin/components/ui/dialog';
 import { Label } from '@admin/components/ui/label';
@@ -38,6 +39,8 @@ export default function RolesPage() {
   const [editingRole, setEditingRole] = useState<RoleResponse | null>(null);
   const [formData, setFormData] = useState({ name: '', description: '', status: 'ACTIVE' });
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<RoleResponse | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const isSystemRole = (name: string) => {
     const u = name.toUpperCase();
@@ -140,15 +143,21 @@ export default function RolesPage() {
       toast.error(`Không thể xóa: Có ${role.userCount} người dùng đang thuộc vai trò này`);
       return;
     }
-    if (!confirm(`Bạn có chắc chắn muốn xóa vai trò "${role.name}"?`)) {
-      return;
-    }
+    setDeleteTarget(role);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await deleteRole(role.id);
+      await deleteRole(deleteTarget.id);
       toast.success('Xóa vai trò thành công');
       loadRoles();
     } catch (error) {
       toast.error(getErrorMessage(error, 'Lỗi khi xóa vai trò'));
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
     }
   };
 
@@ -297,6 +306,19 @@ export default function RolesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AdminConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        title="Xóa vai trò"
+        description={`Bạn có chắc chắn muốn xóa vai trò "${deleteTarget?.name ?? ''}"?`}
+        confirmText="Xóa vai trò"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

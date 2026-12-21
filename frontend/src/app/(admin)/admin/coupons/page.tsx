@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminViewButton, AdminEditButton, AdminToggleButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
 
 export default function CouponPage() {
@@ -36,6 +37,8 @@ export default function CouponPage() {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [detailCoupon, setDetailCoupon] = useState<CouponResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; code: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState<{
@@ -200,16 +203,23 @@ export default function CouponPage() {
     }
   };
 
-  const handleDelete = async (id: number, code: string) => {
-    if (confirm(`Bạn có chắc chắn muốn xóa mã giảm giá "${code}"?`)) {
-      try {
-        await deleteCoupon(id);
-        toast.success(`Đã xóa mã giảm giá ${code}`);
-        loadCoupons();
-      } catch (error: unknown) {
-        const err = error as { response?: { data?: { message?: string } } };
-        toast.error(err?.response?.data?.message || 'Lỗi khi xóa mã giảm giá');
-      }
+  const handleDelete = (id: number, code: string) => {
+    setDeleteTarget({ id, code });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteCoupon(deleteTarget.id);
+      toast.success(`Đã xóa mã giảm giá ${deleteTarget.code}`);
+      loadCoupons();
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { message?: string } } };
+      toast.error(err?.response?.data?.message || 'Lỗi khi xóa mã giảm giá');
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
     }
   };
 
@@ -704,6 +714,19 @@ export default function CouponPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AdminConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        title="Xóa mã giảm giá"
+        description={`Bạn có chắc chắn muốn xóa mã giảm giá "${deleteTarget?.code ?? ''}"?`}
+        confirmText="Xóa mã"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

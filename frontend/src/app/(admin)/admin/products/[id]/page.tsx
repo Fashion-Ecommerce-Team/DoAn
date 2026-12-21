@@ -21,6 +21,7 @@ import {
 import { ProductResponse, ProductVariantResponse, ProductImageResponse, CategoryResponse, BrandResponse, ReviewResponse } from '@admin/types';
 import { toast } from 'sonner';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminToggleButton, AdminEditButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
 import {
   PackageOpen,
@@ -64,6 +65,14 @@ export default function ProductDetailsPage({ params }: { params: { id: string } 
     priceAdjustment: 0,
     stockQuantity: 0
   });
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    confirmText: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -143,15 +152,22 @@ export default function ProductDetailsPage({ params }: { params: { id: string } 
     }
   };
 
-  const handleDeleteImage = async (imageId: number) => {
-    if (!confirm('Xóa ảnh này?')) return;
-    try {
-      await deleteProductImage(imageId);
-      toast.success('Xóa ảnh thành công');
-      fetchData();
-    } catch {
-      toast.error('Lỗi khi xóa ảnh');
-    }
+  const handleDeleteImage = (imageId: number) => {
+    setConfirmDialog({
+      open: true,
+      title: 'Xóa hình ảnh',
+      description: 'Bạn có chắc chắn muốn xóa hình ảnh này khỏi sản phẩm?',
+      confirmText: 'Xóa ảnh',
+      onConfirm: async () => {
+        try {
+          await deleteProductImage(imageId);
+          toast.success('Xóa ảnh thành công');
+          fetchData();
+        } catch {
+          toast.error('Lỗi khi xóa ảnh');
+        }
+      },
+    });
   };
 
   const handleSetPrimaryImage = async (imageId: number) => {
@@ -229,15 +245,22 @@ export default function ProductDetailsPage({ params }: { params: { id: string } 
     }
   };
 
-  const handleDeleteVariant = async (variantId: number) => {
-    if (!confirm('Xóa biến thể này?')) return;
-    try {
-      await deleteVariant(variantId);
-      toast.success('Xóa biến thể thành công');
-      fetchData();
-    } catch {
-      toast.error('Lỗi khi xóa biến thể');
-    }
+  const handleDeleteVariant = (variantId: number) => {
+    setConfirmDialog({
+      open: true,
+      title: 'Xóa biến thể',
+      description: 'Bạn có chắc chắn muốn xóa biến thể này?',
+      confirmText: 'Xóa biến thể',
+      onConfirm: async () => {
+        try {
+          await deleteVariant(variantId);
+          toast.success('Xóa biến thể thành công');
+          fetchData();
+        } catch {
+          toast.error('Lỗi khi xóa biến thể');
+        }
+      },
+    });
   };
 
   const handleToggleVariantStatus = async (variantId: number) => {
@@ -263,16 +286,23 @@ export default function ProductDetailsPage({ params }: { params: { id: string } 
     }
   };
 
-  const handleDeleteReview = async (id: number) => {
-    if (!confirm('Bạn có chắc muốn xóa đánh giá này?')) return;
-    try {
-      await deleteReview(id);
-      toast.success('Đã xóa đánh giá thành công');
-      fetchReviews();
-    } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err?.response?.data?.message || 'Lỗi khi xóa đánh giá');
-    }
+  const handleDeleteReview = (id: number) => {
+    setConfirmDialog({
+      open: true,
+      title: 'Xóa đánh giá',
+      description: 'Bạn có chắc muốn xóa đánh giá này?',
+      confirmText: 'Xóa đánh giá',
+      onConfirm: async () => {
+        try {
+          await deleteReview(id);
+          toast.success('Đã xóa đánh giá thành công');
+          fetchReviews();
+        } catch (error: unknown) {
+          const err = error as { response?: { data?: { message?: string } } };
+          toast.error(err?.response?.data?.message || 'Lỗi khi xóa đánh giá');
+        }
+      },
+    });
   };
 
   const formatCurrency = (amount: number) => {
@@ -725,6 +755,29 @@ export default function ProductDetailsPage({ params }: { params: { id: string } 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {confirmDialog && (
+        <AdminConfirmDialog
+          open={confirmDialog.open}
+          onOpenChange={(open) => {
+            if (!open && !confirmLoading) setConfirmDialog(null);
+          }}
+          title={confirmDialog.title}
+          description={confirmDialog.description}
+          confirmText={confirmDialog.confirmText}
+          variant="danger"
+          loading={confirmLoading}
+          onConfirm={async () => {
+            setConfirmLoading(true);
+            try {
+              await confirmDialog.onConfirm();
+            } finally {
+              setConfirmLoading(false);
+              setConfirmDialog(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

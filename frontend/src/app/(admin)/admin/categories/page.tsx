@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminToggleButton, AdminEditButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
 import { ChevronLeft, ChevronRight, ImageIcon, UploadCloud, Plus, RotateCcw, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@admin/components/ui/dialog';
@@ -31,6 +32,8 @@ export default function CategoryPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
   
   // Pagination
   const [page, setPage] = useState(0);
@@ -63,15 +66,22 @@ export default function CategoryPage() {
     loadCategories();
   }, [search, status, page]);
 
-  const handleDelete = async (id: number) => {
-    if (confirm('Bạn có chắc chắn muốn xóa danh mục này?')) {
-      try {
-        await deleteCategory(id);
-        toast.success('Xóa danh mục thành công');
-        loadCategories();
-      } catch {
-        toast.error('Lỗi khi xóa danh mục');
-      }
+  const handleDelete = (id: number) => {
+    setDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (deleteId === null) return;
+    setDeleting(true);
+    try {
+      await deleteCategory(deleteId);
+      toast.success('Xóa danh mục thành công');
+      loadCategories();
+    } catch {
+      toast.error('Lỗi khi xóa danh mục');
+    } finally {
+      setDeleting(false);
+      setDeleteId(null);
     }
   };
 
@@ -417,6 +427,19 @@ export default function CategoryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AdminConfirmDialog
+        open={deleteId !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteId(null);
+        }}
+        title="Xóa danh mục"
+        description="Bạn có chắc chắn muốn xóa danh mục này? Hành động này không thể hoàn tác."
+        confirmText="Xóa danh mục"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

@@ -80,9 +80,13 @@ export default function CreateProductPage() {
         tags: values.tags,
       };
 
-      await createProduct(productPayload);
+      const createdProduct = await createProduct(productPayload);
       toast.success('Thêm sản phẩm thành công!');
-      router.push('/admin/products');
+      if (createdProduct?.id) {
+        router.push(`/admin/products/${createdProduct.id}`);
+      } else {
+        router.push('/admin/products');
+      }
     } catch {
       toast.error('Lỗi khi thêm sản phẩm');
     } finally {

@@ -11,6 +11,7 @@ import { getUserById, getUserAddresses, updateUserStatus, getOrders } from '@adm
 import { UserResponse, UserAddressResponse, OrderResponse } from '@admin/types';
 import { toast } from 'sonner';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminViewButton } from '@/features/admin/components/common/AdminTableActions';
 
 export default function UserDetailPage() {
@@ -22,6 +23,8 @@ export default function UserDetailPage() {
   const [addresses, setAddresses] = useState<UserAddressResponse[]>([]);
   const [orders, setOrders] = useState<OrderResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statusConfirmOpen, setStatusConfirmOpen] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const loadData = async () => {
     try {
@@ -44,17 +47,24 @@ export default function UserDetailPage() {
     if (userId) loadData();
   }, [userId]);
 
-  const handleUpdateStatus = async () => {
+  const handleUpdateStatus = () => {
     if (!user) return;
-    if (confirm('Bạn có chắc chắn muốn thay đổi trạng thái tài khoản này?')) {
-      try {
-        const newStatus = user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-        await updateUserStatus(user.id, newStatus);
-        toast.success('Cập nhật trạng thái thành công');
-        loadData();
-      } catch {
-        toast.error('Lỗi khi cập nhật trạng thái');
-      }
+    setStatusConfirmOpen(true);
+  };
+
+  const confirmUpdateStatus = async () => {
+    if (!user) return;
+    setUpdatingStatus(true);
+    try {
+      const newStatus = user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+      await updateUserStatus(user.id, newStatus);
+      toast.success('Cập nhật trạng thái thành công');
+      loadData();
+    } catch {
+      toast.error('Lỗi khi cập nhật trạng thái');
+    } finally {
+      setUpdatingStatus(false);
+      setStatusConfirmOpen(false);
     }
   };
 
@@ -221,6 +231,19 @@ export default function UserDetailPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <AdminConfirmDialog
+        open={statusConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !updatingStatus) setStatusConfirmOpen(false);
+        }}
+        title="Thay đổi trạng thái tài khoản"
+        description="Bạn có chắc chắn muốn thay đổi trạng thái tài khoản này?"
+        confirmText="Xác nhận"
+        variant="warning"
+        loading={updatingStatus}
+        onConfirm={confirmUpdateStatus}
+      />
     </div>
   );
 }

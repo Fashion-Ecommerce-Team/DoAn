@@ -24,6 +24,7 @@ import { EmbeddingLogResponse, EmbeddingStatus, QdrantInfo, JobProgressResponse,
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminEditButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
 import EmbeddingStatsCards from '@/features/admin/components/fashionclip/EmbeddingStatsCards';
 import QdrantInfoCard from '@/features/admin/components/fashionclip/QdrantInfoCard';
@@ -53,6 +54,8 @@ export default function FashionClipPage() {
   const [job, setJob] = useState<JobProgressResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmAllOpen, setConfirmAllOpen] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
+  const [deletingEmbedding, setDeletingEmbedding] = useState(false);
 
   const loadOverview = useCallback(async () => {
     setOverviewLoading(true);
@@ -206,15 +209,23 @@ export default function FashionClipPage() {
     }
   };
 
-  const handleDeleteOne = async (productId: number) => {
-    if (!confirm(`Xóa toàn bộ embedding của sản phẩm #${productId} khỏi Qdrant?`)) return;
+  const handleDeleteOne = (productId: number) => {
+    setDeleteTargetId(productId);
+  };
+
+  const confirmDeleteOne = async () => {
+    if (deleteTargetId === null) return;
+    setDeletingEmbedding(true);
     try {
-      await deleteProductEmbedding(productId);
+      await deleteProductEmbedding(deleteTargetId);
       toast.success('Xóa embedding thành công');
       loadOverview();
       loadLogs();
     } catch (e) {
       toast.error(errMsg(e, 'Lỗi khi xóa embedding'));
+    } finally {
+      setDeletingEmbedding(false);
+      setDeleteTargetId(null);
     }
   };
 
@@ -443,6 +454,19 @@ export default function FashionClipPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AdminConfirmDialog
+        open={deleteTargetId !== null}
+        onOpenChange={(open) => {
+          if (!open && !deletingEmbedding) setDeleteTargetId(null);
+        }}
+        title="Xóa embedding sản phẩm"
+        description={`Bạn có chắc muốn xóa toàn bộ vector embedding của sản phẩm #${deleteTargetId} khỏi Qdrant?`}
+        confirmText="Xóa embedding"
+        variant="danger"
+        loading={deletingEmbedding}
+        onConfirm={confirmDeleteOne}
+      />
     </div>
   );
 }

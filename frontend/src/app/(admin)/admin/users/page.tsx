@@ -37,6 +37,7 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import {
   AdminViewButton,
   AdminToggleButton,
@@ -72,6 +73,15 @@ export default function UserPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formUser, setFormUser] = useState<UserResponse | null>(null);
   const [form, setForm] = useState({ email: '', fullName: '', phone: '', password: '', roleId: '2' });
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    confirmText: string;
+    variant: 'danger' | 'warning' | 'default';
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   // Reset password dialog state
   const [isPwdOpen, setIsPwdOpen] = useState(false);
@@ -130,28 +140,42 @@ export default function UserPage() {
     return user.roleId === 1 ? 'ADMIN' : 'USER';
   };
 
-  const handleUpdateStatus = async (id: number, newStatus: string) => {
-    if (confirm('Bạn có chắc chắn muốn thay đổi trạng thái tài khoản này?')) {
-      try {
-        await updateUserStatus(id, newStatus);
-        toast.success('Cập nhật trạng thái thành công');
-        loadUsers();
-      } catch (error) {
-        toast.error(getErrorMessage(error, 'Lỗi khi cập nhật trạng thái'));
-      }
-    }
+  const handleUpdateStatus = (id: number, newStatus: string) => {
+    setConfirmDialog({
+      open: true,
+      title: 'Thay đổi trạng thái tài khoản',
+      description: 'Bạn có chắc chắn muốn thay đổi trạng thái tài khoản này?',
+      confirmText: 'Xác nhận',
+      variant: 'warning',
+      onConfirm: async () => {
+        try {
+          await updateUserStatus(id, newStatus);
+          toast.success('Cập nhật trạng thái thành công');
+          loadUsers();
+        } catch (error) {
+          toast.error(getErrorMessage(error, 'Lỗi khi cập nhật trạng thái'));
+        }
+      },
+    });
   };
 
-  const handleDelete = async (id: number) => {
-    if (confirm('Bạn có chắc chắn muốn xóa người dùng này?')) {
-      try {
-        await deleteUser(id);
-        toast.success('Xóa người dùng thành công');
-        loadUsers();
-      } catch (error) {
-        toast.error(getErrorMessage(error, 'Lỗi khi xóa người dùng'));
-      }
-    }
+  const handleDelete = (id: number) => {
+    setConfirmDialog({
+      open: true,
+      title: 'Xóa người dùng',
+      description: 'Bạn có chắc chắn muốn xóa người dùng này? Hành động này không thể hoàn tác.',
+      confirmText: 'Xóa người dùng',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          await deleteUser(id);
+          toast.success('Xóa người dùng thành công');
+          loadUsers();
+        } catch (error) {
+          toast.error(getErrorMessage(error, 'Lỗi khi xóa người dùng'));
+        }
+      },
+    });
   };
 
   const openCreateForm = () => {
@@ -782,6 +806,29 @@ export default function UserPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {confirmDialog && (
+        <AdminConfirmDialog
+          open={confirmDialog.open}
+          onOpenChange={(open) => {
+            if (!open && !confirmLoading) setConfirmDialog(null);
+          }}
+          title={confirmDialog.title}
+          description={confirmDialog.description}
+          confirmText={confirmDialog.confirmText}
+          variant={confirmDialog.variant}
+          loading={confirmLoading}
+          onConfirm={async () => {
+            setConfirmLoading(true);
+            try {
+              await confirmDialog.onConfirm();
+            } finally {
+              setConfirmLoading(false);
+              setConfirmDialog(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminToggleButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
 import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
@@ -33,6 +34,8 @@ export default function AdminReviewsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
@@ -85,16 +88,23 @@ export default function AdminReviewsPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (confirm('Bạn có chắc chắn muốn xóa vĩnh viễn đánh giá này?')) {
-      try {
-        await deleteReview(id);
-        toast.success('Đã xóa đánh giá thành công!');
-        loadReviews();
-      } catch (error: unknown) {
-        const err = error as { response?: { data?: { message?: string } } };
-        toast.error(err?.response?.data?.message || 'Lỗi khi xóa đánh giá');
-      }
+  const handleDelete = (id: number) => {
+    setDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (deleteId === null) return;
+    setDeleting(true);
+    try {
+      await deleteReview(deleteId);
+      toast.success('Đã xóa đánh giá thành công!');
+      loadReviews();
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { message?: string } } };
+      toast.error(err?.response?.data?.message || 'Lỗi khi xóa đánh giá');
+    } finally {
+      setDeleting(false);
+      setDeleteId(null);
     }
   };
 
@@ -364,6 +374,19 @@ export default function AdminReviewsPage() {
           )}
         </CardContent>
       </Card>
+
+      <AdminConfirmDialog
+        open={deleteId !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteId(null);
+        }}
+        title="Xóa đánh giá"
+        description="Bạn có chắc chắn muốn xóa vĩnh viễn đánh giá này?"
+        confirmText="Xóa đánh giá"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

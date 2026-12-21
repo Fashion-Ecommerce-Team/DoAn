@@ -14,6 +14,7 @@ import { PackageOpen, ChevronLeft, ChevronRight, Plus, RotateCcw, Star } from 'l
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import { AdminViewButton, AdminToggleButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
 
 export default function ProductPage() {
@@ -25,6 +26,8 @@ export default function ProductPage() {
   const [status, setStatus] = useState('ALL');
   const [priceRange, setPriceRange] = useState('ALL');
   const [ratingSort, setRatingSort] = useState('ALL');
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const ProductImageCell = ({ productId, productName }: { productId: number; productName: string }) => {
     const [imgUrl, setImgUrl] = useState<string | null>(null);
@@ -149,15 +152,22 @@ export default function ProductPage() {
     priceRange !== 'ALL' ||
     ratingSort !== 'ALL';
 
-  const handleDelete = async (id: number) => {
-    if (confirm('Bạn có chắc chắn muốn xóa sản phẩm này?')) {
-      try {
-        await deleteProduct(id);
-        toast.success('Xóa sản phẩm thành công');
-        loadProducts();
-      } catch {
-        toast.error('Lỗi khi xóa sản phẩm');
-      }
+  const handleDelete = (id: number) => {
+    setDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (deleteId === null) return;
+    setDeleting(true);
+    try {
+      await deleteProduct(deleteId);
+      toast.success('Xóa sản phẩm thành công');
+      loadProducts();
+    } catch {
+      toast.error('Lỗi khi xóa sản phẩm');
+    } finally {
+      setDeleting(false);
+      setDeleteId(null);
     }
   };
 
@@ -491,6 +501,19 @@ export default function ProductPage() {
           )}
         </CardContent>
       </Card>
+
+      <AdminConfirmDialog
+        open={deleteId !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteId(null);
+        }}
+        title="Xóa sản phẩm"
+        description="Bạn có chắc chắn muốn xóa sản phẩm này? Hành động này không thể hoàn tác."
+        confirmText="Xóa sản phẩm"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

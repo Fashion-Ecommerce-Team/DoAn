@@ -43,6 +43,7 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
+import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
 import {
   AdminViewButton,
   AdminToggleButton,
@@ -149,6 +150,7 @@ export default function BannerPage() {
   // Row action loading states
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; title: string } | null>(null);
 
   // Detail modal state
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -324,12 +326,15 @@ export default function BannerPage() {
     }
   };
 
-  const handleDelete = async (id: number, title: string) => {
-    if (!confirm(`Bạn có chắc chắn muốn xóa banner "${title}"?`)) return;
+  const handleDelete = (id: number, title: string) => {
+    setDeleteTarget({ id, title });
+  };
 
-    setDeletingId(id);
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeletingId(deleteTarget.id);
     try {
-      await deleteBanner(id);
+      await deleteBanner(deleteTarget.id);
       toast.success('Xóa banner thành công');
       if (banners.length === 1 && page > 0) {
         setPage((p) => p - 1);
@@ -340,6 +345,7 @@ export default function BannerPage() {
       toast.error(getApiErrorMessage(error, 'Lỗi khi xóa banner'));
     } finally {
       setDeletingId(null);
+      setDeleteTarget(null);
     }
   };
 
@@ -942,6 +948,19 @@ export default function BannerPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AdminConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && deletingId === null) setDeleteTarget(null);
+        }}
+        title="Xóa banner"
+        description={`Bạn có chắc chắn muốn xóa banner "${deleteTarget?.title ?? ''}"?`}
+        confirmText="Xóa banner"
+        variant="danger"
+        loading={deletingId !== null}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

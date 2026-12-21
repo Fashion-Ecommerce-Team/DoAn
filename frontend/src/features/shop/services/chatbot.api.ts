@@ -1,12 +1,15 @@
 
+const isNonLocalhost =
+  typeof window !== 'undefined' && window.location.hostname !== 'localhost';
+
 const AI_API_URL = (
   process.env.NEXT_PUBLIC_AI_API_URL ||
-  'http://localhost:8001'
+  (isNonLocalhost ? '' : 'http://localhost:8001')
 ).replace(/\/+$/, '');
 
 const BACKEND_API_URL = (
   process.env.NEXT_PUBLIC_CHAT_BACKEND_URL ||
-  'http://localhost:8080'
+  (isNonLocalhost ? '' : 'http://localhost:8080')
 ).replace(/\/+$/, '');
 
 

@@ -428,9 +428,11 @@ public class OrderService {
                 shipping_fee,
                 discount_amount,
                 total_amount,
-                status
+                status,
+                created_at,
+                updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             """;
 
         final Long finalCouponId = couponId;
