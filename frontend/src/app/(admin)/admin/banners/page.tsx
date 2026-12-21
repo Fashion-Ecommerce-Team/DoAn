@@ -49,6 +49,7 @@ import {
   AdminToggleButton,
   AdminEditButton,
   AdminDeleteButton,
+  handleRowDoubleClick,
 } from '@/features/admin/components/common/AdminTableActions';
 import {
   ChevronLeft,
@@ -478,7 +479,11 @@ export default function BannerPage() {
                     const posMeta = getPositionMeta(banner.position);
                     const isRowBusy = togglingId === banner.id || deletingId === banner.id;
                     return (
-                      <TableRow key={banner.id} className="hover:bg-slate-50/80">
+                      <TableRow
+                        key={banner.id}
+                        onDoubleClick={(e) => handleRowDoubleClick(e, () => openDetailDialog(banner.id))}
+                        className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                      >
                         <TableCell className="font-mono text-xs font-bold text-slate-700">
                           #{banner.id}
                         </TableCell>

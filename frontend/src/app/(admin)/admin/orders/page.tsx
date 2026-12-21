@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@admin/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@admin/components/ui/table';
@@ -15,10 +16,11 @@ import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
-import { AdminViewButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
+import { AdminViewButton, AdminDeleteButton, handleRowDoubleClick } from '@/features/admin/components/common/AdminTableActions';
 import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 export default function OrderPage() {
+  const router = useRouter();
   const [orders, setOrders] = useState<OrderResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -206,7 +208,11 @@ export default function OrderPage() {
                   const canCancel = order.status === 'PENDING' || order.status === 'CONFIRMED';
 
                   return (
-                    <TableRow key={order.id} className="hover:bg-slate-50/70 transition-colors">
+                    <TableRow
+                      key={order.id}
+                      onDoubleClick={(e) => handleRowDoubleClick(e, () => router.push(`/admin/orders/${order.id}`))}
+                      className="hover:bg-slate-50/70 transition-colors cursor-pointer"
+                    >
                       <TableCell className="font-bold text-[#0099FF] text-xs">
                         <Link href={`/admin/orders/${order.id}`} className="hover:underline">
                           #{order.id}

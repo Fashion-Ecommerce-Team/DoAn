@@ -200,8 +200,21 @@ export default function FashionClipPage() {
 
   const handleSyncOne = async (productId: number) => {
     try {
-      await syncProductEmbedding(productId);
-      toast.success(`Đã đồng bộ sản phẩm #${productId}`);
+      const res = await syncProductEmbedding(productId);
+      const status = res?.status as string | undefined;
+      const message = res?.message as string | undefined;
+      const successImages = Number(res?.successImages ?? 0);
+      const failedImages = Number(res?.failedImages ?? 0);
+
+      if (status === 'NO_IMAGE' || status === 'DELETED') {
+        toast.error(message || `Sản phẩm #${productId} chưa có ảnh, chưa thể tạo vector`);
+      } else if (failedImages > 0 && successImages === 0) {
+        toast.error(`Không thể tạo vector cho sản phẩm #${productId} (${failedImages} ảnh lỗi)`);
+      } else if (failedImages > 0) {
+        toast.warning(`Đã đồng bộ ${successImages} ảnh, ${failedImages} ảnh lỗi cho sản phẩm #${productId}`);
+      } else {
+        toast.success(`Đã đồng bộ sản phẩm #${productId}`);
+      }
       loadOverview();
       loadLogs();
     } catch (e) {

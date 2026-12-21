@@ -45,6 +45,7 @@ import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmD
 import {
   AdminViewButton,
   AdminDeleteButton,
+  handleRowDoubleClick,
 } from '@/features/admin/components/common/AdminTableActions';
 import { toast } from 'sonner';
 import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
@@ -492,10 +493,11 @@ export default function AdminContactsPage() {
                     return (
                       <TableRow
                         key={item.id}
+                        onDoubleClick={(e) => handleRowDoubleClick(e, () => handleOpenDetail(item))}
                         className={
                           isNew
-                            ? 'bg-sky-50/30 hover:bg-sky-50/60 transition-colors'
-                            : 'hover:bg-slate-50/70 transition-colors'
+                            ? 'bg-sky-50/30 hover:bg-sky-50/60 transition-colors cursor-pointer'
+                            : 'hover:bg-slate-50/70 transition-colors cursor-pointer'
                         }
                       >
                         <TableCell className="font-mono text-xs font-bold text-slate-600">

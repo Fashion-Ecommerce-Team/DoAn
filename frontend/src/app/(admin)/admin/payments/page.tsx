@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@admin/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@admin/components/ui/table';
@@ -22,10 +23,11 @@ import {
 import { toast } from 'sonner';
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
-import { AdminViewButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
+import { AdminViewButton, AdminDeleteButton, handleRowDoubleClick } from '@/features/admin/components/common/AdminTableActions';
 import { useAdminPolling } from '@/features/admin/hooks/useAdminPolling';
 
 export default function PaymentPage() {
+  const router = useRouter();
   const [payments, setPayments] = useState<PaymentResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -174,7 +176,11 @@ export default function PaymentPage() {
                 </TableRow>
               ) : payments.length > 0 ? (
                 payments.map((p) => (
-                  <TableRow key={p.id} className="hover:bg-slate-50/80">
+                  <TableRow
+                    key={p.id}
+                    onDoubleClick={(e) => handleRowDoubleClick(e, () => router.push(`/admin/payments/${p.id}`))}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  >
                     <TableCell className="font-mono text-xs font-bold text-slate-700">#{p.id}</TableCell>
                     <TableCell>
                       <Link href={`/admin/orders/${p.orderId}`} className="font-semibold text-xs text-[#0099FF] hover:text-[#0077cc] hover:underline">

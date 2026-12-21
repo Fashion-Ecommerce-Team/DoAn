@@ -3,6 +3,7 @@
 import { GENDER_OPTIONS, getGenderLabel } from '@admin/utils/adminProduct.util';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader } from '@admin/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@admin/components/ui/table';
 import { Button } from '@admin/components/ui/button';
@@ -15,9 +16,10 @@ import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadg
 import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
-import { AdminViewButton, AdminToggleButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
+import { AdminViewButton, AdminToggleButton, AdminDeleteButton, handleRowDoubleClick } from '@/features/admin/components/common/AdminTableActions';
 
 export default function ProductPage() {
+  const router = useRouter();
   const [products, setProducts] = useState<ProductResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -284,6 +286,7 @@ export default function ProductPage() {
                 <SelectItem value="ALL">Tất cả trạng thái</SelectItem>
                 <SelectItem value="ACTIVE">Đang bán (Active)</SelectItem>
                 <SelectItem value="INACTIVE">Ngừng bán (Inactive)</SelectItem>
+                <SelectItem value="DELETED">Đã xóa (Deleted)</SelectItem>
               </SelectContent>
             </Select>
 
@@ -358,7 +361,11 @@ export default function ProductPage() {
               ) : products.length > 0 ? (
                 products.map((prod) => {
                   return (
-                    <TableRow key={prod.id} className="hover:bg-slate-50/80 transition-colors">
+                    <TableRow
+                      key={prod.id}
+                      onDoubleClick={(e) => handleRowDoubleClick(e, () => router.push(`/admin/products/${prod.id}`))}
+                      className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                    >
                       {/* Product Image */}
                       <TableCell className="w-28 py-3.5 text-center">
                         <div className="flex justify-center">

@@ -43,7 +43,8 @@ import {
   AdminToggleButton,
   AdminRoleButton,
   AdminDeleteButton,
-  AdminEditButton
+  AdminEditButton,
+  handleRowDoubleClick,
 } from '@/features/admin/components/common/AdminTableActions';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@admin/components/ui/dialog';
 import { Label } from '@admin/components/ui/label';
@@ -405,7 +406,11 @@ export default function UserPage() {
                 </TableRow>
               ) : users.length > 0 ? (
                 users.map((user) => (
-                  <TableRow key={user.id} className="hover:bg-slate-50/70 transition-colors">
+                  <TableRow
+                    key={user.id}
+                    onDoubleClick={(e) => handleRowDoubleClick(e, () => openDetailModal(user))}
+                    className="hover:bg-slate-50/70 transition-colors cursor-pointer"
+                  >
                     <TableCell className="font-bold text-slate-900 text-xs">{user.fullName}</TableCell>
                     <TableCell className="font-medium text-slate-700 text-xs">{user.email}</TableCell>
                     <TableCell className="font-medium text-slate-700 text-xs">{user.phone || '---'}</TableCell>

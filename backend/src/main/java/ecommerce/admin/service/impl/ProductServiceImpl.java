@@ -209,10 +209,17 @@ public class ProductServiceImpl implements ProductService {
     public void toggleProductStatus(Long id) {
         Product p = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
-        p.setStatus(EntityStatus.ACTIVE.equals(p.getStatus()) ? EntityStatus.INACTIVE : EntityStatus.ACTIVE);
+        EntityStatus newStatus = EntityStatus.ACTIVE.equals(p.getStatus())
+                ? EntityStatus.INACTIVE
+                : EntityStatus.ACTIVE;
+        p.setStatus(newStatus);
         p.setUpdatedAt(LocalDateTime.now());
         productRepository.save(p);
-        syncPayloadQuietly(id);
+        if (newStatus == EntityStatus.ACTIVE) {
+            syncProductQuietly(id);
+        } else {
+            syncPayloadQuietly(id);
+        }
     }
 
     @Override
@@ -227,6 +234,15 @@ public class ProductServiceImpl implements ProductService {
         } catch (Exception ex) {
             org.slf4j.LoggerFactory.getLogger(ProductServiceImpl.class)
                     .warn("Không thể xóa embedding của sản phẩm {}: {}", id, ex.getMessage());
+        }
+    }
+
+    private void syncProductQuietly(Long productId) {
+        try {
+            embeddingSyncService.syncProduct(productId);
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(ProductServiceImpl.class)
+                    .warn("Không thể đồng bộ FashionCLIP cho sản phẩm {}: {}", productId, ex.getMessage());
         }
     }
 

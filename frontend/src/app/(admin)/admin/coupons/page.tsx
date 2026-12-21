@@ -17,7 +17,7 @@ import AdminSearchBar from '@/features/admin/components/common/AdminSearchBar';
 import AdminPageHeader from '@/features/admin/components/common/AdminPageHeader';
 import AdminStatusBadge from '@/features/admin/components/common/AdminStatusBadge';
 import AdminConfirmDialog from '@/features/admin/components/common/AdminConfirmDialog';
-import { AdminViewButton, AdminEditButton, AdminToggleButton, AdminDeleteButton } from '@/features/admin/components/common/AdminTableActions';
+import { AdminViewButton, AdminEditButton, AdminToggleButton, AdminDeleteButton, handleRowDoubleClick } from '@/features/admin/components/common/AdminTableActions';
 
 export default function CouponPage() {
   const [coupons, setCoupons] = useState<CouponResponse[]>([]);
@@ -302,7 +302,11 @@ export default function CouponPage() {
                 </TableRow>
               ) : coupons.length > 0 ? (
                 coupons.map((coupon) => (
-                  <TableRow key={coupon.id} className="hover:bg-slate-50/80">
+                  <TableRow
+                    key={coupon.id}
+                    onDoubleClick={(e) => handleRowDoubleClick(e, () => openDetailDialog(coupon.id))}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  >
                     <TableCell>
                       <div className="font-mono font-bold text-[#0077cc] bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-lg inline-block text-xs">
                         {coupon.code}
