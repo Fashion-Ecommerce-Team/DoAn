@@ -1,5 +1,5 @@
-
 from contextlib import asynccontextmanager
+import time
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +21,41 @@ from app.bkai.router import router as bkai_router
 
 # Chatbot RAG
 from app.rag.router import router as rag_router
+from app.rag.embedding import embed_text
+from app.rag.documents.document_embedding import embed_document
+
+
+def warmup_rag_models():
+    total_start = time.perf_counter()
+
+    # Warm-up MiniLM dùng cho RAG sản phẩm
+    try:
+        start = time.perf_counter()
+        logger.info("[WARMUP] Đang làm nóng MiniLM...")
+        embed_text("Áo sơ mi nam")
+        logger.info(
+            f"[WARMUP] MiniLM đã sẵn sàng: "
+            f"{time.perf_counter() - start:.3f}s"
+        )
+    except Exception as e:
+        logger.warning(f"[WARMUP ERROR] MiniLM: {e}")
+
+    # Warm-up BKAI dùng cho RAG chính sách
+    try:
+        start = time.perf_counter()
+        logger.info("[WARMUP] Đang làm nóng BKAI...")
+        embed_document("Chính sách đổi trả sản phẩm")
+        logger.info(
+            f"[WARMUP] BKAI đã sẵn sàng: "
+            f"{time.perf_counter() - start:.3f}s"
+        )
+    except Exception as e:
+        logger.warning(f"[WARMUP ERROR] BKAI: {e}")
+
+    logger.info(
+        f"[WARMUP] Tổng thời gian warm-up RAG: "
+        f"{time.perf_counter() - total_start:.3f}s"
+    )
 
 
 @asynccontextmanager
@@ -31,6 +66,9 @@ async def lifespan(app: FastAPI):
     )
 
     get_fashion_clip_model()
+
+    # Làm nóng hai model embedding của chatbot trước khi nhận request
+    warmup_rag_models()
 
     yield
 
