@@ -22,7 +22,7 @@ from app.rag.tool_dispatcher import dispatch_tool
 load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
@@ -396,6 +396,8 @@ def chat_with_function_calling(
     if not message or not message.strip():
         raise ValueError("Câu hỏi không được để trống.")
 
+    total_start = time.perf_counter()
+
     system_instruction = """
     Bạn là chatbot tư vấn của cửa hàng thời trang.
 
@@ -465,12 +467,48 @@ def chat_with_function_calling(
         temperature=0.2
     )
 
-    for _ in range(5):
+    # Ưu tiên tốc độ với Gemini 3.5 Flash; có thể tắt cấu hình
+    # này bằng GEMINI_THINKING_LEVEL=DEFAULT trong file .env.
+    default_level = (
+        "LOW" if MODEL.rsplit("/", 1)[-1] == "gemini-3.5-flash" else "DEFAULT"
+    )
+    thinking_level = os.getenv("GEMINI_THINKING_LEVEL", default_level).strip().upper()
+    if thinking_level in {"MINIMAL", "LOW", "MEDIUM", "HIGH"}:
+        try:
+            config.thinking_config = types.ThinkingConfig(
+                thinking_level=thinking_level
+            )
+        except (AttributeError, TypeError, ValueError) as error:
+            # SDK cũ: giữ cấu hình ban đầu để chatbot vẫn hoạt động.
+            print(f"[GEMINI] Thinking config unavailable: {error}")
+            thinking_level = "DEFAULT"
+    else:
+        thinking_level = "DEFAULT"
+
+    print(f"[GEMINI MODEL] {MODEL}")
+    print(f"[GEMINI THINKING] {thinking_level}")
+
+    for iteration in range(5):
+        gemini_start = time.perf_counter()
+
         response = client.models.generate_content(
             model=MODEL,
             contents=contents,
             config=config
         )
+
+        print(
+            f"[TIME] Gemini call {iteration + 1}: "
+            f"{time.perf_counter() - gemini_start:.3f}s"
+        )
+
+        usage = getattr(response, "usage_metadata", None)
+        if usage is not None:
+            print(
+                f"[TOKENS] Input: {getattr(usage, 'prompt_token_count', None)}, "
+                f"Output: {getattr(usage, 'candidates_token_count', None)}, "
+                f"Thinking: {getattr(usage, 'thoughts_token_count', None)}"
+            )
 
         if not response.candidates:
             raise RuntimeError(
@@ -492,6 +530,11 @@ def chat_with_function_calling(
 
         if not function_calls:
             if response.text:
+                print(
+                    f"[TIME] Total Function Calling: "
+                    f"{time.perf_counter() - total_start:.3f}s"
+                )
+                print(f"[GEMINI CALLS] {iteration + 1}")
                 return response.text
 
             raise RuntimeError(
@@ -513,10 +556,17 @@ def chat_with_function_calling(
                 f"{arguments}"
             )
 
+            tool_start = time.perf_counter()
+
             result = dispatch_tool(
                 function_name=function_name,
                 arguments=arguments,
                 access_token=access_token
+            )
+
+            print(
+                f"[TIME] Tool {function_name}: "
+                f"{time.perf_counter() - tool_start:.3f}s"
             )
 
             tool_results.append(
